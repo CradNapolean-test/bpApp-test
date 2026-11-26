@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, View } from 'react-native';
 
 import { Pressable } from '@/components/press';
-import { BrandMark } from '@/components/brand';
+import { AuthBand } from '@/components/memberHeader';
 import { AppText, Button, Screen, TextField } from '@/components/ui';
 import { useSession } from '@/lib/session';
 import { spacing } from '@/theme';
@@ -27,13 +27,14 @@ export default function SignIn() {
   }
 
   return (
+    <View style={{ flex: 1 }}>
+    <AuthBand />
     <Screen>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'center' }}>
         <View style={{ gap: spacing.md }}>
           <View style={{ gap: spacing.xs, marginBottom: spacing.md, alignItems: 'flex-start' }}>
-            <BrandMark height={72} />
-            <AppText variant="title" style={{ marginTop: spacing.sm }}>Ballistic Performance</AppText>
-            <AppText color="muted">Sign in to your member account</AppText>
+            <AppText variant="title" style={{ fontWeight: '800' }}>Sign in</AppText>
+            <AppText color="muted">Use your member account</AppText>
           </View>
           <TextField
             label="Email"
@@ -55,7 +56,7 @@ export default function SignIn() {
             onSubmitEditing={submit}
           />
           {error ? <AppText color="danger">{error}</AppText> : null}
-          <Button title="Sign in" onPress={submit} loading={busy} disabled={!email || !password} />
+          <Button tone="accent" title="Sign in" onPress={submit} loading={busy} disabled={!email || !password} />
           <Pressable
             accessibilityRole="button"
             onPress={() => router.push({ pathname: '/reset-password', params: email.trim() ? { email: email.trim() } : {} })}
@@ -66,5 +67,6 @@ export default function SignIn() {
         </View>
       </KeyboardAvoidingView>
     </Screen>
+    </View>
   );
 }

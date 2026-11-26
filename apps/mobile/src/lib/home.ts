@@ -75,3 +75,28 @@ export function useFirstWeekFacts(enabled: boolean) {
     },
   });
 }
+
+// This week's bookings (Monday to Sunday of `todayIso`'s week) for Home's week strip: the sessions attended and the ones still booked.
+export function useWeekBookings(todayIso: string, enabled: boolean) {
+  const { session } = useSession();
+  const userId = session?.user.id;
+  return useQuery({
+    queryKey: ['week-bookings', userId, todayIso],
+    enabled: enabled && !!userId,
+    queryFn: async (): Promise<{ booking_date: string; status: string; attended: boolean }[]> => {
+      const today = new Date(`${todayIso}T00:00:00Z`);
+      const monday = new Date(today);
+      monday.setUTCDate(today.getUTCDate() - ((today.getUTCDay() + 6) % 7));
+      const sunday = new Date(monday);
+      sunday.setUTCDate(monday.getUTCDate() + 6);
+      const { data, error } = await supabase
+        .from('bookings')
+        .select('booking_date, status, attended')
+        .eq('client_id', userId!)
+        .gte('booking_date', monday.toISOString().slice(0, 10))
+        .lte('booking_date', sunday.toISOString().slice(0, 10));
+      if (error) throw error;
+      return (data ?? []) as { booking_date: string; status: string; attended: boolean }[];
+    },
+  });
+}

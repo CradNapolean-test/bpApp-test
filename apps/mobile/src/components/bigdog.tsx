@@ -227,7 +227,7 @@ export function ScoreSheet({ exercise, gender, results, onClose }: { exercise: B
 
       {log.isError ? <AppText color="danger">{log.error.message}</AppText> : null}
       {log.isSuccess ? <AppText color="success" style={{ fontWeight: '600' }}>Score logged{level === 'big_dog' ? ' — Big Dog! Your coach will check it' : ''}.</AppText> : null}
-      <Button title={log.isPending ? 'Saving…' : 'Log score'} onPress={save} loading={log.isPending} disabled={value == null} />
+      <Button tone="accent" title={log.isPending ? 'Saving…' : 'Log score'} onPress={save} loading={log.isPending} disabled={value == null} />
       <AppText variant="small" color="muted" style={{ textAlign: 'center' }}>Your coach confirms scores before they count towards a Big Dog T-shirt.</AppText>
 
       <View style={{ gap: 6 }}>

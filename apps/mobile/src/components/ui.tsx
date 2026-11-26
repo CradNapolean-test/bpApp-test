@@ -46,14 +46,15 @@ export function Screen({ children, style }: PropsWithChildren<{ style?: ViewStyl
 // A compact pill button (sheet headers, +/- steppers, inline actions).
 export function SmallButton({ title, onPress, tone = 'accent', disabled }: { title: string; onPress: () => void; tone?: 'accent' | 'muted' | 'danger'; disabled?: boolean }) {
   const t = useTheme();
-  const bg = tone === 'accent' ? t.accent : 'transparent';
-  const fg = tone === 'accent' ? t.accentForeground : tone === 'danger' ? t.danger : t.foreground;
+  // A screen's main action is near-black on the member boards (teal only for booking, sign-in, Log score and Send).
+  const bg = tone === 'accent' ? t.action : 'transparent';
+  const fg = tone === 'accent' ? t.actionForeground : tone === 'danger' ? t.danger : t.foreground;
   return (
     <DimPressable
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
-      style={{ backgroundColor: bg, borderWidth: tone === 'accent' ? 0 : 1, borderColor: tone === 'danger' ? t.danger : t.border, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8, opacity: disabled ? 0.4 : 1 }}>
+      style={{ backgroundColor: bg, borderWidth: tone === 'accent' ? 0 : 1, borderColor: tone === 'danger' ? t.danger : t.border, borderRadius: 12, minHeight: tone === 'accent' ? 44 : 40, justifyContent: 'center', paddingHorizontal: 16, opacity: disabled ? 0.4 : 1 }}>
       <AppText variant="small" maxFontSizeMultiplier={1.3} style={{ color: fg, fontWeight: '700' }}>{title}</AppText>
     </DimPressable>
   );
@@ -68,8 +69,8 @@ export function Chip({ label, active, onPress, tone = 'accent' }: { label: strin
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ selected: !!active }}
-      style={{ borderWidth: 1, borderColor: active ? c : t.border, backgroundColor: active ? t.accentSoft : 'transparent', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 }}>
-      <AppText variant="small" maxFontSizeMultiplier={1.3} style={{ color: active ? c : t.muted, fontWeight: '600' }}>{label}</AppText>
+      style={{ borderWidth: 1, borderColor: active ? (tone === 'success' ? c : t.action) : t.border, backgroundColor: active ? (tone === 'success' ? t.accentSoft : t.action) : 'transparent', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, minHeight: 36, justifyContent: 'center' }}>
+      <AppText variant="small" maxFontSizeMultiplier={1.3} style={{ color: active ? (tone === 'success' ? c : t.actionForeground) : t.muted, fontWeight: '600' }}>{label}</AppText>
     </DimPressable>
   );
 }
@@ -129,7 +130,7 @@ export function ConfirmSheet({
 // A small heading above a group of settings rows.
 export function SectionLabel({ children }: PropsWithChildren) {
   return (
-    <AppText variant="small" color="muted" style={{ fontSize: 11, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 1.6, marginBottom: 6, marginLeft: 4 }}>
+    <AppText accessibilityRole="header" style={{ fontSize: 16, fontWeight: '800', marginBottom: 10, marginLeft: 4 }}>
       {children}
     </AppText>
   );
@@ -163,8 +164,8 @@ export function PillTabs<T extends string>({ value, onChange, options }: { value
             onPress={() => !on && onChange(o.value)}
             accessibilityRole="button"
             accessibilityState={{ selected: on }}
-            style={{ borderRadius: 999, paddingHorizontal: 14, paddingVertical: 6, backgroundColor: on ? t.accent : t.background, borderWidth: on ? 0 : 1, borderColor: t.border }}>
-            <AppText variant="small" maxFontSizeMultiplier={1.3} style={{ fontWeight: '700', color: on ? t.accentForeground : t.foreground }}>{o.label}</AppText>
+            style={{ borderRadius: 999, minHeight: 44, justifyContent: 'center', paddingHorizontal: 16, backgroundColor: on ? t.action : t.card, borderWidth: on ? 0 : 1, borderColor: t.border }}>
+            <AppText variant="small" maxFontSizeMultiplier={1.3} style={{ fontWeight: '700', color: on ? t.actionForeground : t.foreground }}>{o.label}</AppText>
           </DimPressable>
         );
       })}
@@ -177,7 +178,7 @@ export function ListGroup({ children }: PropsWithChildren) {
   const t = useTheme();
   const rows = Children.toArray(children).filter(Boolean);
   return (
-    <View style={{ backgroundColor: t.card, borderRadius: radius.lg, borderWidth: 1, borderColor: t.border, overflow: 'hidden' }}>
+    <View style={{ backgroundColor: t.card, borderRadius: radius.card, borderWidth: 1, borderColor: t.border, overflow: 'hidden' }}>
       {rows.map((row, i) => (
         <View key={i} style={{ borderTopWidth: i === 0 ? 0 : 1, borderTopColor: t.border }}>
           {row}
@@ -223,7 +224,7 @@ export function Segmented<T extends string>({ value, onChange, options }: { valu
   return (
     <View style={{ flexDirection: 'row', backgroundColor: t.cardMuted, borderRadius: radius.md, padding: 4 }}>
       {options.map((o) => (
-        <DimPressable key={o.value} onPress={() => onChange(o.value)} accessibilityRole="button" accessibilityState={{ selected: o.value === value }} style={{ flex: 1, paddingVertical: 8, borderRadius: radius.md - 4, backgroundColor: o.value === value ? t.card : 'transparent', alignItems: 'center' }}>
+        <DimPressable key={o.value} onPress={() => onChange(o.value)} accessibilityRole="button" accessibilityState={{ selected: o.value === value }} style={{ flex: 1, minHeight: 40, justifyContent: 'center', borderRadius: radius.md - 2, backgroundColor: o.value === value ? t.card : 'transparent', alignItems: 'center' }}>
           <AppText variant="small" maxFontSizeMultiplier={1.3} style={{ fontWeight: '700', color: o.value === value ? t.foreground : t.muted }}>{o.label}</AppText>
         </DimPressable>
       ))}
@@ -287,7 +288,7 @@ export function Card({ children, style }: PropsWithChildren<{ style?: ViewStyle 
   return (
     <View
       style={[
-        { backgroundColor: t.card, borderRadius: radius.lg, padding: spacing.md, borderWidth: 1, borderColor: t.border },
+        { backgroundColor: t.card, borderRadius: radius.card, padding: spacing.md, borderWidth: 1, borderColor: t.border },
         style,
       ]}>
       {children}
@@ -301,31 +302,37 @@ export function Button({
   loading,
   disabled,
   variant = 'primary',
+  tone = 'action',
 }: {
   title: string;
   onPress: () => void;
   loading?: boolean;
   disabled?: boolean;
   variant?: 'primary' | 'secondary';
+  // A screen's main action is near-black on the member boards; teal is kept for booking, signing in, Log score and Send.
+  tone?: 'action' | 'accent' | 'ink';
 }) {
   const t = useTheme();
   const primary = variant === 'primary';
+  const fill = tone === 'accent' ? t.accent : tone === 'ink' ? '#1d1d1b' : t.action;
+  const fillText = tone === 'accent' ? t.accentForeground : tone === 'ink' ? '#ffffff' : t.actionForeground;
   return (
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
       disabled={disabled || loading}
       style={({ pressed }) => ({
-        backgroundColor: primary ? t.accent : t.cardMuted,
+        backgroundColor: primary ? fill : t.cardMuted,
         borderRadius: radius.md,
-        paddingVertical: 14,
+        minHeight: 48,
+        justifyContent: 'center',
         alignItems: 'center',
         opacity: disabled || loading ? 0.5 : pressed ? 0.85 : 1,
       })}>
       {loading ? (
-        <ActivityIndicator color={primary ? t.accentForeground : t.foreground} />
+        <ActivityIndicator color={primary ? fillText : t.foreground} />
       ) : (
-        <Text style={{ color: primary ? t.accentForeground : t.foreground, fontSize: 16, fontWeight: '600' }}>{title}</Text>
+        <Text style={{ color: primary ? fillText : t.foreground, fontSize: 16, fontWeight: '700' }}>{title}</Text>
       )}
     </Pressable>
   );

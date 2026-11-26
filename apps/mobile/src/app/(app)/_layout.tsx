@@ -75,7 +75,7 @@ export default function AppLayout() {
 
   return (
     <Tabs tabBar={(props) => <BottomTabs {...props} />} backBehavior="history" screenOptions={{ header: renderHeader }} screenLayout={inTabs}>
-      <Tabs.Screen name="index" options={{ title: 'Home' }} />
+      <Tabs.Screen name="index" options={{ title: 'Home', headerShown: false }} />
       <Tabs.Screen name="classes" options={{ title: 'Book a session' }} />
       <Tabs.Screen name="coach" options={{ title: 'My coaching' }} />
       <Tabs.Screen name="account" options={{ title: 'Profile' }} />

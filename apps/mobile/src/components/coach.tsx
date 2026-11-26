@@ -117,8 +117,8 @@ export function CheckinTiles({ todayLog }: { todayLog: DailyLogRow | undefined }
     <Card style={{ gap: spacing.md }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <AppText style={{ fontWeight: '800' }}>Today</AppText>
-        <Pressable onPress={() => router.navigate('/checkin')} accessibilityRole="button" style={{ backgroundColor: t.accent, borderRadius: 999, paddingHorizontal: 16, height: 34, justifyContent: 'center' }}>
-          <AppText variant="small" style={{ color: t.accentForeground, fontWeight: '700' }}>Log today</AppText>
+        <Pressable onPress={() => router.navigate('/checkin')} accessibilityRole="button" style={{ backgroundColor: t.accentSoft, borderRadius: 12, paddingHorizontal: 16, height: 44, justifyContent: 'center' }}>
+          <AppText variant="small" style={{ color: t.accentStrong, fontWeight: '700' }}>Log today</AppText>
         </Pressable>
       </View>
       <View style={{ flexDirection: 'row', gap: spacing.sm }}>

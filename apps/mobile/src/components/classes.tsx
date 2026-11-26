@@ -222,7 +222,7 @@ export function BookSheet({ occ, balance, credit, todayIso, nowMs, busy, error, 
       {error ? <AppText color="danger">{error}</AppText> : null}
       <View style={{ flexDirection: 'row', gap: spacing.sm }}>
         <View style={{ flex: 1 }}><Button title="Not now" variant="secondary" onPress={onClose} /></View>
-        <View style={{ flex: 1.4 }}><Button title={s.full ? 'Join waitlist' : 'Confirm booking'} loading={busy} disabled={!canConfirm} onPress={onConfirm} /></View>
+        <View style={{ flex: 1.4 }}><Button tone="accent" title={s.full ? 'Join waitlist' : 'Confirm booking'} loading={busy} disabled={!canConfirm} onPress={onConfirm} /></View>
       </View>
     </SheetFrame>
   );

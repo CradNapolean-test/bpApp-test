@@ -1,5 +1,6 @@
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
+import { RefreshControl, ScrollView, View } from 'react-native';
 
 import { challengeHome } from '@ballistic/shared/utils/challengeHome';
 import { clubProgress } from '@ballistic/shared/utils/clubs';
@@ -7,24 +8,29 @@ import { dayCaloriesOf } from '@ballistic/shared/utils/dailyLog';
 import { firstWeekChecklist, firstWeekDay } from '@ballistic/shared/utils/firstWeek';
 import { monthsSince, nextSessionsReward } from '@ballistic/shared/utils/home';
 import { showsStreak } from '@ballistic/shared/utils/streak';
-import { foodLeft } from '@ballistic/shared/utils/todayStrip';
+import { formatClassTime } from '@ballistic/shared/utils/dates';
+import { checkinToday, homeWeek } from '@ballistic/shared/utils/memberHome';
+import { foodLeft, workoutStripText } from '@ballistic/shared/utils/todayStrip';
+import { weightUnitOf } from '@ballistic/shared/utils/weightUnits';
 
 import { shortDay, WhatsNextCard } from '@/components/homeChallenge';
-import { stripWorkoutOf, TodayStrip } from '@/components/todayStrip';
+import { stripWorkoutOf } from '@/components/todayStrip';
 import { FirstWeekCard } from '@/components/firstWeek';
-import { DetailsConfirmBanner, EventBanner, ExploreTiles, FormsBanner, MyCoachingTile, StatsCard, YourProgress } from '@/components/home';
+import { DetailsConfirmBanner, EventBanner, ExploreTiles, FormsBanner, YourProgress } from '@/components/home';
 import { PushCard } from '@/components/push';
 import { HomeSkeleton } from '@/components/skeleton';
-import { Hero, NextSessionCard } from '@/components/today';
-import { AppText, Button, Screen, ScrollScreen } from '@/components/ui';
+import { CheckInStatus } from '@/components/today';
+import { MemberHeaderBand } from '@/components/memberHeader';
+import { NextSessionTile, NoSessionTile, PlanPill, WeekStrip, YourDay, type DayTraining } from '@/components/yourDay';
+import { AppText, Button, Screen } from '@/components/ui';
 import { useGymReferralUrl, useNextEvent, useRewardList } from '@/lib/community';
 import { useDayContext } from '@/lib/day';
-import { useFirstWeekFacts, useSessionsDone } from '@/lib/home';
+import { useFirstWeekFacts, useSessionsDone, useWeekBookings } from '@/lib/home';
 import { useScreenAccess } from '@/lib/screens';
 import { useSession } from '@/lib/session';
 import { useCredits, usePendingForms, useTodayWorkout, useUpcomingBookings } from '@/lib/today';
 import { useMe } from '@/lib/useMe';
-import { spacing } from '@/theme';
+import { spacing, useTheme } from '@/theme';
 
 export default function Today() {
   const { signOut } = useSession();
@@ -54,7 +60,9 @@ export default function Today() {
 
 function HomeContent() {
   const { areas } = useScreenAccess();
-  const { now, profileQ, profile, tz, todayIso, ready, logsQ, todayLog, target, targetHeld, streak, checkinDone, checkinTotal } = useDayContext();
+  const t = useTheme();
+  const router = useRouter();
+  const { now, profileQ, profile, tz, todayIso, ready, logsQ, todayLog, target, targetHeld, streak, trackers } = useDayContext();
 
   // One small query per card, started together once the profile (which holds the timezone) is known.
   const bookingsQ = useUpcomingBookings(todayIso, ready);
@@ -62,6 +70,7 @@ function HomeContent() {
   const formsQ = usePendingForms();
   const workoutQ = useTodayWorkout(todayIso, tz, ready);
   const doneQ = useSessionsDone();
+  const weekQ = useWeekBookings(todayIso, ready);
   const rewardsQ = useRewardList();
   const eventQ = useNextEvent();
   const referral = useGymReferralUrl();
@@ -111,7 +120,7 @@ function HomeContent() {
   const [refreshing, setRefreshing] = useState(false);
   async function refresh() {
     setRefreshing(true);
-    await Promise.all([profileQ.refetch(), logsQ.refetch(), bookingsQ.refetch(), creditsQ.refetch(), formsQ.refetch(), workoutQ.refetch(), doneQ.refetch(), ...(inFirstWeek ? [firstWeekQ.refetch()] : [])]);
+    await Promise.all([profileQ.refetch(), logsQ.refetch(), bookingsQ.refetch(), creditsQ.refetch(), formsQ.refetch(), workoutQ.refetch(), doneQ.refetch(), weekQ.refetch(), ...(inFirstWeek ? [firstWeekQ.refetch()] : [])]);
     setRefreshing(false);
   }
 
@@ -135,21 +144,74 @@ function HomeContent() {
     );
   }
 
+  const checkin = checkinToday(
+    todayLog ? { sleep: todayLog.sleep, steps: todayLog.steps, water: todayLog.water, bodyweight: todayLog.bodyweight } : null,
+    trackers,
+    weightUnitOf(profile.weight_unit),
+  );
+  const week = homeWeek(weekQ.data ?? [], todayIso);
+  const hour = now.getHours();
+  const greeting = `${hour < 12 ? 'Morning' : hour < 18 ? 'Afternoon' : 'Evening'}, ${profile.name?.trim().split(/\s+/)[0] ?? 'there'}`;
+  const nextIsToday = nextBooking?.booking_date === todayIso;
+  const nextTime = formatClassTime(nextBooking?.class?.start_time);
+  const todaysDayId = workoutQ.data?.status === 'workout' ? workoutQ.data.day.id : null;
+  const workoutText = stripWorkout ? workoutStripText(stripWorkout) : null;
+  // Training today: the programme's workout for the day or, with no programme running, the class booked for today.
+  const training: DayTraining | null =
+    stripWorkout && workoutText
+      ? {
+          done: stripWorkout.status === 'workout' && stripWorkout.done,
+          counts: stripWorkout.status === 'workout',
+          text: workoutText,
+          onOpen: () => (todaysDayId ? router.navigate({ pathname: '/workout/[dayId]', params: { dayId: todaysDayId } }) : router.navigate('/workouts')),
+        }
+      : nextBooking && nextIsToday
+        ? { done: nextBooking.attended, counts: true, text: { title: nextBooking.class?.name ?? 'Class', detail: nextTime ? `Booked for ${nextTime}` : 'Booked for today' }, onOpen: () => router.navigate('/classes') }
+        : null;
+  const todayCalories = todayLog ? dayCaloriesOf(todayLog) : 0;
+  const dateLabel = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: tz });
+  const seeWorkout = todaysDayId && nextIsToday ? todaysDayId : null;
+
   return (
-    <ScrollScreen refreshing={refreshing} onRefresh={refresh}>
-      <Hero profile={profile} now={now} plan={challenge ? { name: challenge.planName, label: challenge.label } : null} />
-      <TodayStrip workout={stripWorkout} food={food} dayId={workoutQ.data?.status === 'workout' ? workoutQ.data.day.id : null} />
-      {challenge?.whatsNext ? <WhatsNextCard home={challenge} gymId={membership?.package?.gym_id} coachName={coachName} /> : null}
-      {firstWeek ? <FirstWeekCard week={firstWeek} intakeId={firstWeekQ.data?.intake?.id ?? null} /> : null}
-      <DetailsConfirmBanner clientId={profile.client_id} requestedAt={profile.details_confirm_requested_at} />
-      {eventQ.data ? <EventBanner key={eventQ.data.id} event={eventQ.data} /> : null}
-      <NextSessionCard booking={nextBooking} todayIso={todayIso} tz={tz} now={now} workout={workoutQ.data} />
-      <MyCoachingTile />
-      <StatsCard streak={streak} showStreak={showsStreak(membership)} checkinDone={checkinDone} checkinTotal={checkinTotal} enabled={areas.weeklyLog} />
-      {areas.forms ? <FormsBanner count={formsQ.data ?? 0} /> : null}
-      <PushCard />
-      <YourProgress sessionsDone={sessionsDone} club={club} memberMonths={memberMonths} nextReward={nextReward} />
-      <ExploreTiles education={areas.education} referral={!!referral.url} />
-    </ScrollScreen>
+    <View style={{ flex: 1, backgroundColor: t.background }}>
+      <ScrollView
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={t.accent} />}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingBottom: spacing.md }}>
+        <MemberHeaderBand eyebrow={dateLabel} title={greeting} large>
+          {challenge ? <PlanPill name={challenge.planName} label={challenge.label} /> : null}
+          <WeekStrip days={week.days} caption={week.caption} />
+          {nextBooking ? (
+            <NextSessionTile
+              when={`${nextIsToday ? 'Today' : new Date(nextBooking.booking_date + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' })}${nextTime ? `, ${nextTime}` : ''}`}
+              name={nextBooking.class?.name ?? 'Session'}
+              status={nextIsToday ? <CheckInStatus booking={nextBooking} tz={tz} now={now} reason={null} onTeal /> : undefined}
+              onOpen={() => router.navigate('/classes')}
+              primary={seeWorkout ? { label: 'See the workout', onPress: () => router.navigate({ pathname: '/workout/[dayId]', params: { dayId: seeWorkout } }) } : { label: 'My bookings', onPress: () => router.navigate('/classes') }}
+              secondary={seeWorkout ? { label: "Can't make it", onPress: () => router.navigate('/classes') } : null}
+            />
+          ) : (
+            <NoSessionTile credits={creditsQ.data?.balance ?? 0} />
+          )}
+        </MemberHeaderBand>
+        <View style={{ width: '100%', maxWidth: 520, alignSelf: 'center', padding: spacing.md, gap: spacing.md }}>
+          {challenge?.whatsNext ? <WhatsNextCard home={challenge} gymId={membership?.package?.gym_id} coachName={coachName} /> : null}
+          {firstWeek ? <FirstWeekCard week={firstWeek} intakeId={firstWeekQ.data?.intake?.id ?? null} /> : null}
+          <DetailsConfirmBanner clientId={profile.client_id} requestedAt={profile.details_confirm_requested_at} />
+          {eventQ.data ? <EventBanner key={eventQ.data.id} event={eventQ.data} /> : null}
+          <YourDay
+            checkin={areas.weeklyLog ? { ...checkin, onOpen: () => router.navigate('/checkin') } : null}
+            food={food ? { left: food, eaten: todayCalories, target: target?.calories ?? null, onOpen: () => router.navigate('/food') } : null}
+            training={training}
+            streak={showsStreak(membership) ? streak : null}
+            onOpenStreak={() => router.navigate('/checkin')}
+          />
+          {areas.forms ? <FormsBanner count={formsQ.data ?? 0} /> : null}
+          <PushCard />
+          <YourProgress sessionsDone={sessionsDone} club={club} memberMonths={memberMonths} nextReward={nextReward} />
+          <ExploreTiles education={areas.education} referral={!!referral.url} />
+        </View>
+      </ScrollView>
+    </View>
   );
 }

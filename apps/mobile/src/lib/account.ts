@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import type { ClientProfileRow } from '@ballistic/shared/data/types';
 import type { ThemePreference } from '@ballistic/shared/utils/account';
 
+import { requireCurrentPassword } from '@/lib/currentPassword';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import { useMe, type Me } from '@/lib/useMe';
@@ -57,7 +58,8 @@ export function useUpdateProfileSetting() {
 
 export function useChangePassword() {
   return useMutation({
-    mutationFn: async (password: string) => {
+    mutationFn: async ({ current, password }: { current: string; password: string }) => {
+      await requireCurrentPassword(current);
       const { error } = await supabase.auth.updateUser({ password });
       if (error) throw error;
     },
@@ -67,7 +69,8 @@ export function useChangePassword() {
 // Supabase emails a confirmation link; the change only takes effect once it is followed.
 export function useChangeEmail() {
   return useMutation({
-    mutationFn: async (email: string) => {
+    mutationFn: async ({ current, email }: { current: string; email: string }) => {
+      await requireCurrentPassword(current);
       const { error } = await supabase.auth.updateUser({ email: email.trim() });
       if (error) throw error;
     },

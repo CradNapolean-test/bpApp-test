@@ -4,7 +4,7 @@ import { Keyboard, Platform, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/ui';
-import { BrandMark } from '@/components/brand';
+import { INK, MemberHeaderBand, ON_TEAL } from '@/components/memberHeader';
 import { Icon, type IconName } from '@/components/icons';
 import { SyncStrip } from '@/components/sync';
 import { useChatUnread, useOwnUserId } from '@/lib/chat';
@@ -132,15 +132,17 @@ export function BottomTabs({ state, emitter, navigateToTab, insets }: BottomTabB
   const active = activeTab(state);
   if (keyboardOpen) return null;
 
+  // A black pill that floats above the bottom of the screen; the lit tab is a teal shape (web ClientBottomTabBar).
   return (
-    <View style={{ backgroundColor: t.card, borderTopWidth: 1, borderTopColor: t.border, paddingBottom: insets.bottom }}>
-      <View style={{ flexDirection: 'row', width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center', paddingHorizontal: 8 }}>
+    <View style={{ paddingBottom: Math.max(insets.bottom, 8) + 4, paddingTop: 8, paddingHorizontal: 16, backgroundColor: t.background }}>
+      <View style={{ flexDirection: 'row', width: '100%', maxWidth: 448, alignSelf: 'center', gap: 4, padding: 6, borderRadius: 24, backgroundColor: INK, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 6 }}>
         {TABS.map((tab) => {
           const route = state.routes.find((r) => r.name === tab.name);
           if (!route) return null;
           const isActive = active === tab.name;
           const showDot = tab.name === 'coach' && unread > 0;
-          const color = isActive ? t.accent : t.muted;
+          // Near-black on the teal: white on this teal is too faint to read.
+          const color = isActive ? ON_TEAL : '#d4d4d8';
           const onPress = () => {
             const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
             // Pressing the lit tab while on one of its sub-screens still goes back to the tab's own page.
@@ -154,12 +156,12 @@ export function BottomTabs({ state, emitter, navigateToTab, insets }: BottomTabB
               accessibilityLabel={showDot ? `${tab.label}, ${unread} unread` : tab.label}
               accessibilityState={{ selected: isActive }}
               aria-selected={isActive}
-              style={{ flex: 1, alignItems: 'center', paddingTop: 8, paddingBottom: 6, gap: 3 }}>
-              <View style={{ width: 56, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: isActive ? t.accentSoft : 'transparent' }}>
-                <Icon name={tab.icon} size={22} color={color} />
-                {showDot ? <View style={{ position: 'absolute', top: 2, right: 11, width: 10, height: 10, borderRadius: 5, backgroundColor: t.danger, borderWidth: 2, borderColor: t.card }} /> : null}
+              style={{ flex: 1, height: 52, borderRadius: 18, alignItems: 'center', justifyContent: 'center', gap: 2, backgroundColor: isActive ? t.accent : 'transparent' }}>
+              <View>
+                <Icon name={tab.icon} size={21} color={color} />
+                {showDot ? <View style={{ position: 'absolute', top: -2, right: -6, width: 10, height: 10, borderRadius: 5, backgroundColor: t.warning, borderWidth: 2, borderColor: isActive ? t.accent : INK }} /> : null}
               </View>
-              <AppText maxFontSizeMultiplier={1.2} style={{ color, fontSize: 11, fontWeight: '700', letterSpacing: 0.5, textTransform: 'uppercase' }}>{tab.label}</AppText>
+              <AppText maxFontSizeMultiplier={1.2} style={{ color, fontSize: 11, fontWeight: '700' }}>{tab.label}</AppText>
             </Pressable>
           );
         })}
@@ -194,7 +196,7 @@ function AppHeader({ routeName, title }: { routeName: string; title?: string }) 
   const unreadChat = useChatUnread(clientId).data ?? 0;
   const unreadNotes = useUnreadNotifications().data ?? 0;
 
-  const isHome = routeName === 'index';
+  if (routeName === 'classes' || routeName === 'coach' || routeName === 'account') return <MemberHeaderBand title={title ?? ''} />;
   const fallback = BACK_TO[routeName];
   // Switching between a page's pills (Food Tracking / Meal Planner / Recipes, ...) is not a step the back arrow should retrace:
   // like the web, it leaves the group for the page it was opened from.
@@ -203,15 +205,7 @@ function AppHeader({ routeName, title }: { routeName: string; title?: string }) 
   return (
     <View style={{ backgroundColor: t.background, paddingTop: insets.top }}>
       <View style={{ width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center', height: 56, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16 }}>
-        {isHome ? (
-          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 }}>
-            <BrandMark height={30} />
-            <View style={{ flexShrink: 1 }}>
-              <AppText style={{ fontSize: 15, fontWeight: '800', lineHeight: 18 }} numberOfLines={1}>Ballistic</AppText>
-              <AppText style={{ fontSize: 9, fontWeight: '700', letterSpacing: 2, lineHeight: 11 }} color="muted" numberOfLines={1}>PERFORMANCE</AppText>
-            </View>
-          </View>
-        ) : (
+        {(
           <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minWidth: 0 }}>
             {fallback ? (
               <Pressable onPress={goBack} accessibilityRole="button" accessibilityLabel="Back" hitSlop={8} style={{ width: 36, height: 36, borderRadius: 12, backgroundColor: t.cardMuted, alignItems: 'center', justifyContent: 'center' }}>
@@ -224,12 +218,6 @@ function AppHeader({ routeName, title }: { routeName: string; title?: string }) 
 
         {routeName !== 'chat' ? <HeaderButton icon="messageSquare" label={unreadChat > 0 ? `Messages, ${unreadChat} unread` : 'Messages'} count={unreadChat} lit={unreadChat > 0} onPress={() => router.navigate('/chat')} /> : null}
         {routeName !== 'notifications' ? <HeaderButton icon="bell" label={unreadNotes > 0 ? `Notifications, ${unreadNotes} new` : 'Notifications'} dot={unreadNotes > 0} onPress={() => router.navigate('/notifications')} /> : null}
-        {isHome ? (
-          <Pressable onPress={() => router.navigate('/account')} accessibilityRole="button" accessibilityLabel="My profile" style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: t.accent, borderRadius: 999, paddingHorizontal: 12, height: 36 }}>
-            <Icon name="user" size={16} color={t.accentForeground} />
-            <AppText variant="small" style={{ color: t.accentForeground, fontWeight: '700' }}>Profile</AppText>
-          </Pressable>
-        ) : null}
       </View>
       <SyncStrip />
     </View>

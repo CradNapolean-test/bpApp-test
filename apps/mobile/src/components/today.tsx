@@ -51,15 +51,15 @@ const NO_WORKOUT_REASON = {
 
 // Check-in for a booking on today's date: "Checked in", when it opens, that it has closed, or the button.
 // Shared by the Today card and the My bookings list.
-export function CheckInStatus({ booking, tz, now, reason }: { booking: BookingRow; tz: string; now: Date; reason?: string | null }) {
+export function CheckInStatus({ booking, tz, now, reason, onTeal }: { booking: BookingRow; tz: string; now: Date; reason?: string | null; onTeal?: boolean }) {
   const checkIn = useCheckIn();
   const win = checkinWindow(booking.class?.start_time ?? null, booking.booking_date, tz, now);
-  if (booking.attended) return <AppText variant="small" color="success" style={{ fontWeight: '700' }}>Checked in ✓</AppText>;
-  if (win.state === 'not_open_yet') return <AppText variant="small" color="muted">Check-in opens at {win.opensAt}</AppText>;
-  if (win.state === 'closed') return <AppText variant="small" color="muted">Check-in has closed for this session.</AppText>;
+  if (booking.attended) return <AppText variant="small" color={onTeal ? undefined : 'success'} style={{ fontWeight: '700', ...(onTeal ? { color: '#041f1f' } : null) }}>Checked in ✓</AppText>;
+  if (win.state === 'not_open_yet') return <AppText variant="small" color={onTeal ? undefined : 'muted'} style={onTeal ? { color: '#041f1f' } : undefined}>Check-in opens at {win.opensAt}</AppText>;
+  if (win.state === 'closed') return <AppText variant="small" color={onTeal ? undefined : 'muted'} style={onTeal ? { color: '#041f1f' } : undefined}>Check-in has closed for this session.</AppText>;
   return (
     <View style={{ gap: spacing.xs }}>
-      <Button title="Check in" loading={checkIn.isPending} onPress={() => booking.class && checkIn.mutate({ classId: booking.class_id, date: booking.booking_date })} />
+      <Button tone={onTeal ? 'ink' : 'action'} title="Check in" loading={checkIn.isPending} onPress={() => booking.class && checkIn.mutate({ classId: booking.class_id, date: booking.booking_date })} />
       {reason ? <AppText variant="small" color="muted">{reason}</AppText> : null}
       {checkIn.isError ? <AppText variant="small" color="danger">{checkIn.error.message}</AppText> : null}
     </View>

@@ -40,5 +40,5 @@ export function useDayContext() {
 
   const targetHeld = targetsHeldBack(profile, false);
 
-  return { now, profileQ, profile, tz, todayIso, ready, logsQ, logs, todayLog, target, targetHeld, streak, checkinDone, checkinTotal, programWeek };
+  return { now, profileQ, profile, tz, todayIso, ready, logsQ, logs, todayLog, target, targetHeld, streak, checkinDone, checkinTotal, trackers, programWeek };
 }

@@ -48,7 +48,7 @@ export default function Feedback() {
         />
         {send.isError ? <AppText color="danger">{send.error.message}</AppText> : null}
         {sent ? <AppText color="success" style={{ fontWeight: '700' }}>Thanks for your feedback!</AppText> : null}
-        <Button title={send.isPending ? 'Sending…' : sent ? 'Sent ✓' : 'Send feedback'} onPress={submit} loading={send.isPending} disabled={rating === 0 || sent} />
+        <Button tone="accent" title={send.isPending ? 'Sending…' : sent ? 'Sent ✓' : 'Send feedback'} onPress={submit} loading={send.isPending} disabled={rating === 0 || sent} />
       </Card>
     </ScrollScreen>
   );

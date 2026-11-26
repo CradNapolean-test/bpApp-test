@@ -167,9 +167,9 @@ export function PhotoDiaryScreen({ today }: { today: string }) {
               onPress={() => setMenu(true)}
               disabled={full}
               accessibilityRole="button"
-              style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm, backgroundColor: t.accent, borderRadius: radius.lg, paddingVertical: 14, opacity: full ? 0.5 : 1 }}>
-              <Icon name="camera" size={20} color={t.accentForeground} />
-              <AppText style={{ color: t.accentForeground, fontWeight: '800' }}>Add a meal photo</AppText>
+              style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm, backgroundColor: t.action, borderRadius: radius.md, minHeight: 48, opacity: full ? 0.5 : 1 }}>
+              <Icon name="camera" size={20} color={t.actionForeground} />
+              <AppText style={{ color: t.actionForeground, fontWeight: '800' }}>Add a meal photo</AppText>
             </Pressable>
             <Pressable
               onPress={() => {

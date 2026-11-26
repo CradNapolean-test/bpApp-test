@@ -6,6 +6,7 @@ import { validateNewPassword } from '@ballistic/shared/utils/account';
 import { cleanResetCode, recoveryTokenFrom, resendWait, validateResetCode, validateResetEmail } from '@ballistic/shared/utils/passwordReset';
 
 import { Pressable } from '@/components/press';
+import { AuthBand } from '@/components/memberHeader';
 import { AppText, Button, ScrollScreen, TextField } from '@/components/ui';
 import { requestResetCode, setNewPassword, verifyResetCode, verifyResetLink } from '@/lib/passwordReset';
 import { useSession } from '@/lib/session';
@@ -83,6 +84,8 @@ export default function ResetPassword() {
   }
 
   return (
+    <View style={{ flex: 1 }}>
+    <AuthBand />
     <ScrollScreen>
       <View style={{ gap: spacing.md, paddingTop: spacing.lg }}>
         <AppText variant="title">{step === 'done' ? 'Password changed' : 'Reset your password'}</AppText>
@@ -175,6 +178,7 @@ export default function ResetPassword() {
         {step === 'email' || step === 'code' || step === 'link' ? <LinkButton title="Back to sign in" onPress={backToSignIn} /> : null}
       </View>
     </ScrollScreen>
+    </View>
   );
 }
 

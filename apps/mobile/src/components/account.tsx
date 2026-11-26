@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Pressable, Switch, View } from 'react-native';
 
-import { initialsOf, THEME_OPTIONS, validateNewEmail, validateNewPassword, type ThemePreference } from '@ballistic/shared/utils/account';
+import { initialsOf, THEME_OPTIONS, validateNewEmail, type ThemePreference } from '@ballistic/shared/utils/account';
 
 import { AppText, Button, Card, ConfirmSheet, ListGroup, ListRow, SectionLabel, Segmented, TextField } from '@/components/ui';
+import { newPasswordProblem } from '@/lib/currentPassword';
 import { useChangeEmail, useChangePassword, useSaveTheme } from '@/lib/account';
 import { spacing, useTheme } from '@/theme';
 
@@ -85,19 +86,21 @@ export function ThemeChoice({ value }: { value: ThemePreference }) {
 
 export function ChangePasswordForm() {
   const change = useChangePassword();
+  const [current, setCurrent] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
 
   const submit = () => {
-    const problem = validateNewPassword(password, confirm);
+    const problem = newPasswordProblem(current, password, confirm);
     if (problem) {
       setMessage({ text: problem, ok: false });
       return;
     }
     setMessage(null);
-    change.mutate(password, {
+    change.mutate({ current, password }, {
       onSuccess: () => {
+        setCurrent('');
         setPassword('');
         setConfirm('');
         setMessage({ text: 'Password updated.', ok: true });
@@ -108,16 +111,19 @@ export function ChangePasswordForm() {
 
   return (
     <View style={{ gap: spacing.md, padding: spacing.md }}>
+      <TextField label="Current password" value={current} onChangeText={setCurrent} secureTextEntry autoCapitalize="none" autoComplete="current-password" />
       <TextField label="New password" value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoComplete="new-password" />
       <TextField label="Confirm new password" value={confirm} onChangeText={setConfirm} secureTextEntry autoCapitalize="none" autoComplete="new-password" />
+      <AppText variant="small" color="muted">Forgotten your current password? Sign out, then use Forgot password on the sign-in screen.</AppText>
       {message ? <AppText variant="small" color={message.ok ? 'success' : 'danger'}>{message.text}</AppText> : null}
-      <Button title={change.isPending ? 'Updating…' : 'Update password'} variant="secondary" onPress={submit} loading={change.isPending} disabled={!password || !confirm} />
+      <Button title={change.isPending ? 'Updating…' : 'Update password'} variant="secondary" onPress={submit} loading={change.isPending} disabled={!current || !password || !confirm} />
     </View>
   );
 }
 
 export function ChangeEmailForm({ currentEmail }: { currentEmail: string }) {
   const change = useChangeEmail();
+  const [current, setCurrent] = useState('');
   const [email, setEmail] = useState('');
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
 
@@ -128,8 +134,9 @@ export function ChangeEmailForm({ currentEmail }: { currentEmail: string }) {
       return;
     }
     setMessage(null);
-    change.mutate(email, {
+    change.mutate({ current, email }, {
       onSuccess: () => {
+        setCurrent('');
         setEmail('');
         setMessage({ text: 'Check both your old and new inbox: the change only takes effect once you confirm it with the link sent to the new address.', ok: true });
       },
@@ -141,8 +148,9 @@ export function ChangeEmailForm({ currentEmail }: { currentEmail: string }) {
     <View style={{ gap: spacing.md, padding: spacing.md }}>
       <AppText variant="small" color="muted">Currently: {currentEmail}</AppText>
       <TextField label="New email address" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" autoCorrect={false} />
+      <TextField label="Your current password" value={current} onChangeText={setCurrent} secureTextEntry autoCapitalize="none" autoComplete="current-password" />
       {message ? <AppText variant="small" color={message.ok ? 'success' : 'danger'}>{message.text}</AppText> : null}
-      <Button title={change.isPending ? 'Sending…' : 'Update email'} variant="secondary" onPress={submit} loading={change.isPending} disabled={!email} />
+      <Button title={change.isPending ? 'Sending…' : 'Update email'} variant="secondary" onPress={submit} loading={change.isPending} disabled={!email || !current} />
     </View>
   );
 }

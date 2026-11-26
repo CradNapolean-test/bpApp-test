@@ -161,7 +161,7 @@ export default function Classes() {
         ) : bookings.length === 0 ? (
           <Card style={{ gap: spacing.sm }}>
             <AppText color="muted">No upcoming bookings. Book a session and it will show up here.</AppText>
-            <Button title="Book a session" onPress={() => setView('book')} />
+            <Button tone="accent" title="Book a session" onPress={() => setView('book')} />
           </Card>
         ) : (
           <View style={{ gap: spacing.sm }}>
