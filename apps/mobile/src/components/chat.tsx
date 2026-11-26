@@ -66,19 +66,19 @@ function useActiveVoice() {
 function VoiceShell({ id, mine, label, progress, playing, loading, onPress }: { id: string; mine: boolean; label: string; progress: number; playing: boolean; loading?: boolean; onPress: () => void }) {
   const t = useTheme();
   const bars = useMemo(() => waveHeights(id), [id]);
-  const fg = mine ? t.accentForeground : t.foreground;
+  const fg = mine ? t.actionForeground : t.foreground;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, width: 210 }}>
       <Pressable
         onPress={onPress}
         accessibilityRole="button"
         accessibilityLabel={playing ? 'Pause voice note' : 'Play voice note'}
-        style={{ width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: mine ? 'rgba(0,0,0,0.2)' : t.accent }}>
-        {loading ? <ActivityIndicator size="small" color={t.accentForeground} /> : <Icon name={playing ? 'pause' : 'play'} size={15} color={t.accentForeground} fill={t.accentForeground} />}
+        style={{ width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: mine ? 'rgba(128,128,128,0.4)' : t.accent }}>
+        {loading ? <ActivityIndicator size="small" color={mine ? t.actionForeground : t.accentForeground} /> : <Icon name={playing ? 'pause' : 'play'} size={15} color={mine ? t.actionForeground : t.accentForeground} fill={mine ? t.actionForeground : t.accentForeground} />}
       </Pressable>
       <View style={{ flex: 1, height: 24, flexDirection: 'row', alignItems: 'center', gap: 2 }}>
         {bars.map((h, i) => (
-          <View key={i} style={{ width: 3, height: h, borderRadius: 2, backgroundColor: i / bars.length < progress ? (mine ? t.accentForeground : t.accent) : mine ? 'rgba(0,0,0,0.25)' : t.border }} />
+          <View key={i} style={{ width: 3, height: h, borderRadius: 2, backgroundColor: i / bars.length < progress ? (mine ? t.actionForeground : t.accent) : mine ? 'rgba(128,128,128,0.5)' : t.border }} />
         ))}
       </View>
       <AppText variant="small" style={{ color: fg, opacity: 0.7, fontSize: 11 }}>{label}</AppText>
@@ -89,7 +89,7 @@ function VoiceShell({ id, mine, label, progress, playing, loading, onPress }: { 
 function ActiveVoice({ id, path, seconds, mine }: { id: string; path: string; seconds: number | null; mine: boolean }) {
   const t = useTheme();
   const url = useSignedUrl('voice-notes', path);
-  if (url.isError) return <AppText style={{ fontStyle: 'italic', color: mine ? t.accentForeground : t.foreground, opacity: 0.7 }}>Voice note unavailable</AppText>;
+  if (url.isError) return <AppText style={{ fontStyle: 'italic', color: mine ? t.actionForeground : t.foreground, opacity: 0.7 }}>Voice note unavailable</AppText>;
   if (!url.data) return <VoiceShell id={id} mine={mine} label={formatDuration(seconds)} progress={0} playing={false} loading onPress={() => setActiveVoice(null)} />;
   return <VoicePlayer key={url.data} id={id} url={url.data} seconds={seconds} mine={mine} />;
 }
@@ -169,7 +169,7 @@ function BubbleBase({ message, pending, mine, tz, onOpenPhoto, onRetry, onDiscar
   const kind = message ? messageKind(message) : pending!.kind;
   const failed = pending?.status === 'failed';
   const media = kind === 'photo';
-  const fg = mine ? t.accentForeground : t.foreground;
+  const fg = mine ? t.actionForeground : t.foreground;
   return (
     <View style={{ alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '82%', alignItems: mine ? 'flex-end' : 'flex-start', opacity: pending && !failed ? 0.65 : 1 }}>
       <View
@@ -177,7 +177,7 @@ function BubbleBase({ message, pending, mine, tz, onOpenPhoto, onRetry, onDiscar
           overflow: 'hidden',
           paddingHorizontal: media ? 0 : 14,
           paddingVertical: media ? 0 : 10,
-          backgroundColor: failed ? t.cardMuted : mine ? t.accent : t.cardMuted,
+          backgroundColor: failed ? t.cardMuted : mine ? t.action : t.card,
           borderWidth: failed ? 1 : mine ? 0 : 1,
           borderColor: failed ? t.danger : t.border,
           borderRadius: 16,
@@ -214,9 +214,9 @@ export const Bubble = memo(BubbleBase);
 
 export function DayHeading({ label }: { label: string }) {
   return (
-    <AppText variant="small" color="muted" style={{ textAlign: 'center', fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.8, marginVertical: spacing.md }}>
-      {label}
-    </AppText>
+    <View style={{ alignSelf: 'center', marginVertical: spacing.md, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 4, backgroundColor: 'rgba(128,128,128,0.16)' }}>
+      <AppText variant="small" color="muted" style={{ fontSize: 11, fontWeight: '700' }}>{label}</AppText>
+    </View>
   );
 }
 
@@ -357,7 +357,7 @@ export function Composer({
   const canSend = text.trim().length > 0;
 
   return (
-    <View style={{ borderTopWidth: 1, borderTopColor: t.border, paddingTop: spacing.sm, paddingBottom: spacing.sm, gap: 6 }}>
+    <View style={{ marginTop: spacing.sm, backgroundColor: t.card, borderRadius: 28, borderWidth: 1, borderColor: t.border, padding: 6, gap: 6 }}>
       {note ? <AppText variant="small" color="danger" style={{ paddingHorizontal: spacing.sm }}>{note}</AppText> : null}
       {rec.active ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
@@ -377,7 +377,7 @@ export function Composer({
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm }}>
           <View style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', backgroundColor: t.cardMuted, borderRadius: 22, borderWidth: 1, borderColor: t.border }}>
             <Pressable onPress={() => setMenu(true)} accessibilityRole="button" accessibilityLabel="Attach a photo" hitSlop={4} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-              <Icon name="camera" size={20} color={t.muted} />
+              <Icon name="image" size={20} color={t.muted} />
             </Pressable>
             <TextInput
               value={text}

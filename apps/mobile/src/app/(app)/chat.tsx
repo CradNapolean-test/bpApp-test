@@ -5,7 +5,8 @@ import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, View } fro
 import { DEFAULT_TIMEZONE } from '@ballistic/shared/utils/dates';
 import { withDayLabels, type ChatListEntry } from '@ballistic/shared/utils/chat';
 
-import { Avatar, Bubble, Composer, DayHeading } from '@/components/chat';
+import { BandSlot } from '@/components/band';
+import { Bubble, Composer, DayHeading } from '@/components/chat';
 import { PhotoViewer } from '@/components/media';
 import { AppText, Button, Screen } from '@/components/ui';
 import { setChatVisible, useChatSender, useChatThread, useLoadOlder, useMarkChatRead, useOwnUserId } from '@/lib/chat';
@@ -145,13 +146,7 @@ export default function Chat() {
   return (
     <Screen>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm + 2, paddingBottom: spacing.md, borderBottomWidth: 1, borderBottomColor: t.border }}>
-          <Avatar name={coach} />
-          <View style={{ flex: 1 }}>
-            <AppText style={{ fontWeight: '800' }} numberOfLines={1}>{coach}</AppText>
-            <AppText variant="small" color="muted">Messages, photos and voice notes</AppText>
-          </View>
-        </View>
+        <BandSlot route="chat" eyebrow="Your coach" title={coach} />
         <View style={{ flex: 1 }}>{body}</View>
         <Composer
           placeholder={noCoach ? 'You can message your coach once one is assigned.' : `Message ${coach}…`}
