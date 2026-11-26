@@ -1,137 +1,190 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { RefreshControl, ScrollView, View } from 'react-native';
 
 import { bigDogCount, TIER_TITLE, tierForCount } from '@ballistic/shared/bigDog';
+import { NO_TARGETS_YET, PLAN_BEING_SET_UP, targetsHeldBack } from '@ballistic/shared/onboarding';
+import { trafficLight } from '@ballistic/shared/utils/accountability';
+import { dayCaloriesOf } from '@ballistic/shared/utils/dailyLog';
+import { checkinToday } from '@ballistic/shared/utils/memberHome';
+import { formatWeightCompact, weightUnitOf } from '@ballistic/shared/utils/weightUnits';
 import { dayHighlights } from '@ballistic/shared/workoutSections';
 
-import { CheckinTiles, CoachCard, CountBadge, NutritionBlock } from '@/components/coach';
-import { AppText, Badge, ListGroup, ListRow, ScrollScreen, SectionLabel } from '@/components/ui';
+import { BandSlot } from '@/components/band';
+import { BlackButton, CalorieRing, Chip, CoachTile, HubTile, MacroBar, PlainCard, SectionHead, StatBox, TrainingCard } from '@/components/coachHub';
+import { AppText } from '@/components/ui';
 import { useBigDogResults } from '@/lib/bigDog';
-import { useChatUnread, useOwnUserId } from '@/lib/chat';
+import { useChatThread, useChatUnread, useOwnUserId } from '@/lib/chat';
 import { useDayContext } from '@/lib/day';
-import { useScreenAccess } from '@/lib/screens';
+import { useDisabledMetrics, useScreenAccess } from '@/lib/screens';
 import { usePendingForms, useTodayWorkout, type TodayWorkout } from '@/lib/today';
 import { useMe } from '@/lib/useMe';
+import { spacing, useTheme } from '@/theme';
 
-// The Training row: today's workout (or why there is none). Opens the workout day, or the programme's weeks.
-function TrainingRow({ workout }: { workout: TodayWorkout | undefined }) {
-  const router = useRouter();
-  const openWeeks = () => router.navigate('/workouts');
-  if (!workout) return <ListRow icon="dumbbell" title="Today's workout" subtitle="Loading…" />;
-  if (workout.status === 'workout') {
+// What the Training card says, and the line under it for a programme in its last week (web CoachingHub).
+function trainingCard(w: TodayWorkout | undefined): { title: string; subtitle: string; week?: number; dayId?: string } {
+  if (!w) return { title: "Today's workout", subtitle: 'Loading…' };
+  if (w.status === 'workout') {
     // The day's Lift, not its warm-up (TR7).
-    const lifts = dayHighlights(workout.exercises);
-    return (
-      <ListRow
-        icon="dumbbell"
-        title={`Today's workout · ${workout.day.day_label}`}
-        subtitle={lifts.length > 0 ? lifts.join(' · ') : `${workout.exercises.length} exercises`}
-        right={<Badge>Week {workout.weekNum}</Badge>}
-        onPress={() => router.navigate({ pathname: '/workout/[dayId]', params: { dayId: workout.day.id } })}
-      />
-    );
+    const lifts = dayHighlights(w.exercises);
+    return { title: "Today's workout", subtitle: lifts.length > 0 ? lifts.join(' · ') : `${w.exercises.length} exercises`, week: w.weekNum, dayId: w.day.id };
   }
-  if (workout.status === 'rest_day') {
-    return <ListRow icon="dumbbell" title="Rest day · no workout today" subtitle={`${workout.programName} · Week ${workout.weekNum}, tap to see the week`} onPress={openWeeks} />;
-  }
-  if (workout.status === 'ended') {
-    return <ListRow icon="dumbbell" title="Your programme" subtitle={workout.notice?.text ?? `${workout.programName} · this programme has finished`} onPress={openWeeks} />;
-  }
-  if (workout.status === 'no_start_date') {
-    return <ListRow icon="dumbbell" title="Your programme" subtitle={`${workout.programName} · no start date yet, ask your coach`} onPress={openWeeks} />;
-  }
-  return <ListRow icon="dumbbell" title="Your programme" subtitle="No programme assigned yet" onPress={openWeeks} />;
+  if (w.status === 'rest_day') return { title: 'Rest day · no workout today', subtitle: `${w.programName} · tap to see the week`, week: w.weekNum };
+  if (w.status === 'ended') return { title: 'Your programme', subtitle: w.notice?.text ?? `${w.programName} · this programme has finished` };
+  if (w.status === 'no_start_date') return { title: 'Your programme', subtitle: `${w.programName} · no start date yet, ask your coach` };
+  return { title: "This week's program", subtitle: 'No program assigned yet' };
 }
 
-// The Coach tab, laid out as on the web: your coach, nutrition, training, the daily check-in, progress, then learning and forms.
-// Every block that has its own screen switched off for this member (coach switch or membership tier) is left out. Recipes, the
-// meal planner and the activity swap are not rows here any more: like the web, they are pills on the Nutrition and Training pages.
+// The Coach tab, "My coaching" (web CoachingHub): the coach on a teal tile in the black header, then today's calories and macros,
+// today's workout, today's check-in numbers and a grid of tiles. Every block that has its own screen switched off for this member (coach
+// switch or membership tier) is left out.
 export default function Coach() {
+  const t = useTheme();
   const router = useRouter();
   const { areas } = useScreenAccess();
   const me = useMe().data;
-  const unread = useChatUnread(useOwnUserId()).data ?? 0;
-  const { profileQ, profile, tz, todayIso, ready, logsQ, todayLog, target } = useDayContext();
+  const clientId = useOwnUserId();
+  const unread = useChatUnread(clientId).data ?? 0;
+  const thread = useChatThread(clientId);
+  const { profileQ, profile, tz, todayIso, ready, logsQ, todayLog, target, trackers } = useDayContext();
+  const disabled = useDisabledMetrics();
   const workoutQ = useTodayWorkout(todayIso, tz, ready);
-  // The programme's last week (D2), under the Training row as on the web.
-  const w = workoutQ.data;
-  const lastWeekNotice = w && (w.status === 'workout' || w.status === 'rest_day') && w.notice?.stage === 'last_week' ? w.notice.text : null;
   const formsQ = usePendingForms();
   const pendingForms = formsQ.data ?? 0;
   const bigDogQ = useBigDogResults();
   const tier = bigDogQ.data ? tierForCount(bigDogCount(bigDogQ.data)) : 'none';
 
+  const w = workoutQ.data;
+  const training = trainingCard(w);
+  const lastWeekNotice = w && (w.status === 'workout' || w.status === 'rest_day') && w.notice?.stage === 'last_week' ? w.notice.text : null;
+  const weekLabel = w && (w.status === 'workout' || w.status === 'rest_day') ? `Week ${w.weekNum}${w.totalWeeks > 1 && w.totalWeeks >= w.weekNum ? ` of ${w.totalWeeks}` : ''}` : undefined;
+
+  // The coach's newest message, for the preview on the tile.
+  const newest = thread.data?.messages[0];
+  const fromCoach = newest && newest.sender_id !== clientId ? newest : null;
+  const latestText = fromCoach ? fromCoach.text?.trim() || (fromCoach.audio_path ? 'Voice note' : fromCoach.image_path ? 'Photo' : '') : '';
+  const latest = fromCoach && latestText
+    ? {
+        text: latestText,
+        when: new Date(fromCoach.created_at).toDateString() === new Date().toDateString()
+          ? new Date(fromCoach.created_at).toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true }).replace(' ', '')
+          : new Date(fromCoach.created_at).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }),
+      }
+    : null;
+
+  const calories = todayLog ? dayCaloriesOf(todayLog) : 0; // includes Quick Adds with no macros (R11)
+  const caloriesLeft = target ? Math.round(target.calories - calories) : 0;
+  const mode = profile?.nutrition_tracking_mode;
+  const held = !target && !!profile && targetsHeldBack(profile, false);
+
+  const unit = weightUnitOf(profile?.weight_unit);
+  const sleep = todayLog?.sleep ?? null;
+  const steps = todayLog?.steps ?? null;
+  const water = todayLog?.water ?? null;
+  const weight = todayLog?.bodyweight ?? null;
+  const checkin = checkinToday(todayLog ? { sleep, steps, water, bodyweight: weight } : null, trackers, unit);
+  const anyIn = sleep != null || steps != null || water != null;
+
   const [refreshing, setRefreshing] = useState(false);
   async function refresh() {
     setRefreshing(true);
-    await Promise.all([profileQ.refetch(), logsQ.refetch(), workoutQ.refetch(), formsQ.refetch(), bigDogQ.refetch()]);
+    await Promise.all([profileQ.refetch(), logsQ.refetch(), workoutQ.refetch(), formsQ.refetch(), bigDogQ.refetch(), thread.refetch()]);
     setRefreshing(false);
   }
 
+  const openTraining = () => (training.dayId ? router.navigate({ pathname: '/workout/[dayId]', params: { dayId: training.dayId } }) : router.navigate('/workouts'));
+
   return (
-    <ScrollScreen refreshing={refreshing} onRefresh={refresh}>
-      <CoachCard name={me?.coachName ?? 'Your coach'} hasCoach={me?.hasCoach ?? false} unread={unread} />
+    <>
+      <BandSlot route="coach" eyebrow={weekLabel}>
+        <CoachTile coach={me?.hasCoach ? (me.coachName ?? null) : null} unread={unread} latest={latest} onMessage={() => router.navigate('/chat')} />
+      </BandSlot>
+      <ScrollView refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={t.accent} />} style={{ flex: 1, backgroundColor: t.background }} contentContainerStyle={{ width: '100%', maxWidth: 520, alignSelf: 'center', padding: spacing.md, gap: 20 }}>
+        {areas.food && profile ? (
+          <View style={{ gap: 10 }}>
+            <SectionHead title="Nutrition" right={<AppText style={{ fontSize: 13, fontWeight: '600', color: t.muted }}>{mode === 'photo_diary' ? 'Photo diary' : "Today's targets"}</AppText>} />
+            {mode === 'photo_diary' ? (
+              <PlainCard>
+                <AppText style={{ fontSize: 14, lineHeight: 19, color: t.muted }}>Photograph your meals and your coach looks through them.</AppText>
+                <View style={{ flexDirection: 'row' }}>
+                  <BlackButton title="Add a meal photo" onPress={() => router.navigate('/food')} />
+                </View>
+              </PlainCard>
+            ) : (
+              <PlainCard>
+                {target ? (
+                  <>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+                      <CalorieRing pct={calories / target.calories} />
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <AppText style={{ fontSize: 15, fontWeight: '700', color: caloriesLeft < 0 ? t.warning : t.foreground }}>
+                          <AppText style={{ fontSize: 28, fontWeight: '900', color: caloriesLeft < 0 ? t.warning : t.foreground }}>{Math.abs(caloriesLeft).toLocaleString('en-GB')}</AppText> kcal {caloriesLeft < 0 ? 'over' : 'left'}
+                        </AppText>
+                        <AppText style={{ fontSize: 13, color: t.muted }}>{Math.round(calories).toLocaleString('en-GB')} of {Math.round(target.calories).toLocaleString('en-GB')} eaten</AppText>
+                      </View>
+                    </View>
+                    <View style={{ flexDirection: 'row', gap: 12 }}>
+                      <MacroBar label="Protein" value={todayLog?.protein ?? 0} target={target.protein} />
+                      <MacroBar label="Carbs" value={todayLog?.carbs ?? 0} target={target.carbs} />
+                      <MacroBar label="Fat" value={todayLog?.fat ?? 0} target={target.fat} />
+                    </View>
+                  </>
+                ) : (
+                  <AppText style={{ fontSize: 14, fontWeight: '600', lineHeight: 19, color: t.muted }}>
+                    {held ? `${PLAN_BEING_SET_UP}. Your targets will appear here once they have been checked.` : NO_TARGETS_YET}
+                  </AppText>
+                )}
+                <View style={{ flexDirection: 'row' }}>
+                  <BlackButton title={mode === 'manual_import' ? 'Log your macros' : 'Log food'} onPress={() => router.navigate('/food')} />
+                </View>
+              </PlainCard>
+            )}
+          </View>
+        ) : null}
 
-      {areas.food && profile ? (
-        <View>
-          <SectionLabel>Nutrition</SectionLabel>
-          <NutritionBlock profile={profile} todayLog={todayLog} target={target} todayIso={todayIso} onOpen={() => router.navigate('/food')} />
+        {areas.workouts || areas.activity ? (
+          <View style={{ gap: 10 }}>
+            <SectionHead title="Training" />
+            {areas.workouts ? <TrainingCard title={training.title} subtitle={training.subtitle} week={training.week} onPress={openTraining} /> : <TrainingCard title="Activity" subtitle="Swap your steps for another activity" onPress={() => router.navigate('/activity')} />}
+            {areas.workouts && lastWeekNotice ? <AppText style={{ fontSize: 12, fontWeight: '600', color: t.accentStrong, paddingHorizontal: 4 }}>{lastWeekNotice}</AppText> : null}
+          </View>
+        ) : null}
+
+        {areas.weeklyLog && trackers.length > 0 ? (
+          <View style={{ gap: 10 }}>
+            <SectionHead
+              title="Daily check-in"
+              right={
+                <AppText onPress={() => router.navigate('/checkin')} accessibilityRole="button" style={{ fontSize: 13, fontWeight: '700', color: t.accentStrong, minHeight: 36, textAlignVertical: 'center' }}>
+                  {checkin.done ? 'Edit' : 'Log today'}
+                </AppText>
+              }
+            />
+            <PlainCard>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <AppText style={{ fontSize: 14, fontWeight: '700' }}>Today</AppText>
+                <Chip tone={checkin.done ? 'accent' : 'neutral'}>{checkin.done ? 'Done for today' : anyIn ? checkin.detail : 'Not logged yet'}</Chip>
+              </View>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <StatBox label={unit === 'st_lb' ? 'st & lb' : 'kg'} display={weight != null ? formatWeightCompact(weight, unit) : '—'} />
+                {!disabled.has('sleep') ? <StatBox label="Sleep" display={sleep != null ? `${sleep}h` : '—'} light={sleep != null ? trafficLight('sleep', sleep) : null} /> : null}
+                {!disabled.has('steps') ? <StatBox label="Steps" display={steps != null ? steps.toLocaleString('en-GB') : '—'} light={steps != null ? trafficLight('steps', steps) : null} /> : null}
+                {!disabled.has('water') ? <StatBox label="Water" display={water != null ? `${water}L` : '—'} light={water != null ? trafficLight('water', water) : null} /> : null}
+              </View>
+            </PlainCard>
+          </View>
+        ) : null}
+
+        <View style={{ gap: 10 }}>
+          <SectionHead title="Progress and learning" />
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+            {areas.progress ? <HubTile icon="chartLine" title="Progress and photos" subtitle="Weight, measurements, scans" onPress={() => router.navigate('/progress')} /> : null}
+            <HubTile icon="trophy" title="Big Dog standards" subtitle="Peak week scores" badge={tier === 'none' ? undefined : <Chip tone="accent">{TIER_TITLE[tier].replace(' Big Dog', '')}</Chip>} onPress={() => router.navigate('/bigdog')} />
+            {areas.education ? <HubTile icon="bookOpen" title="Resources" subtitle="Video library" onPress={() => router.navigate('/learn')} /> : null}
+            {areas.forms ? <HubTile icon="clipboardList" title="Forms" subtitle="From your coach" badge={pendingForms > 0 ? <Chip>{pendingForms} to do</Chip> : undefined} onPress={() => router.navigate('/forms')} /> : null}
+          </View>
         </View>
-      ) : null}
-
-      {areas.workouts || areas.activity ? (
-        <View>
-          <SectionLabel>Training</SectionLabel>
-          <ListGroup>
-            {areas.workouts ? <TrainingRow workout={workoutQ.data} /> : <ListRow icon="activity" title="Activity" subtitle="Swap your steps for another activity" onPress={() => router.navigate('/activity')} />}
-          </ListGroup>
-          {areas.workouts && lastWeekNotice ? (
-            <AppText variant="small" color="accent" style={{ fontWeight: '600', marginTop: 8, paddingHorizontal: 4 }}>
-              {lastWeekNotice}
-            </AppText>
-          ) : null}
-        </View>
-      ) : null}
-
-      {areas.weeklyLog ? (
-        <View>
-          <SectionLabel>Daily check-in</SectionLabel>
-          <CheckinTiles todayLog={todayLog} />
-        </View>
-      ) : null}
-
-      <View>
-        <SectionLabel>Progress &amp; results</SectionLabel>
-        <ListGroup>
-          {areas.progress ? <ListRow icon="chartLine" title="Body composition & photos" subtitle="Trends, photos, measurements and scans" onPress={() => router.navigate('/progress')} /> : null}
-          <ListRow
-            icon="trophy"
-            title="Big Dog standards"
-            subtitle="Your peak week scores and T-shirt tier"
-            right={tier === 'none' ? undefined : <Badge>{TIER_TITLE[tier].replace(' Big Dog', '')}</Badge>}
-            onPress={() => router.navigate('/bigdog')}
-          />
-        </ListGroup>
-      </View>
-
-      {areas.forms || areas.education ? (
-        <View>
-          <SectionLabel>Learn &amp; forms</SectionLabel>
-          <ListGroup>
-            {areas.education ? <ListRow icon="bookOpen" title="Resources" subtitle="Courses and videos from your coach" onPress={() => router.navigate('/learn')} /> : null}
-            {areas.forms ? (
-              <ListRow
-                icon="clipboardList"
-                title="Forms"
-                subtitle={pendingForms > 0 ? `${pendingForms} to fill out` : 'Questionnaires from your coach'}
-                right={pendingForms > 0 ? <CountBadge count={pendingForms} /> : undefined}
-                onPress={() => router.navigate('/forms')}
-              />
-            ) : null}
-          </ListGroup>
-        </View>
-      ) : null}
-    </ScrollScreen>
+      </ScrollView>
+    </>
   );
 }

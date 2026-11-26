@@ -47,12 +47,19 @@ export function useMe() {
         coach: { display_name: string | null } | { display_name: string | null }[] | null;
       };
       const coach = Array.isArray(p.coach) ? p.coach[0] : p.coach;
+      // A member cannot read their coach's profile row (RLS), so the embedded row above is normally empty: the coach's name comes from the
+      // narrow read the web uses (get_my_coach_display_name, migration 0042). A failed read just leaves the name unknown.
+      let coachName = coach?.display_name ?? null;
+      if (!coachName && p.coach_id) {
+        const named = await supabase.rpc('get_my_coach_display_name');
+        if (!named.error && typeof named.data === 'string' && named.data.trim()) coachName = named.data.trim();
+      }
       return {
         id: p.id,
         email: p.email,
         role: p.role,
         hasCoach: !!p.coach_id,
-        coachName: coach?.display_name ?? null,
+        coachName,
         gymId: (scopingGymId as string | null) ?? p.gym_id,
         themePreference: isThemePreference(p.theme_preference) ? p.theme_preference : DEFAULT_THEME,
       };
