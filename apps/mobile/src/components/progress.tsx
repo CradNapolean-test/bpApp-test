@@ -119,10 +119,10 @@ export function PhotosSection({ todayIso, canSave }: { todayIso: string; canSave
   const header = (
     <View style={{ gap: spacing.md, paddingBottom: spacing.sm }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <AppText variant="heading">Progress photos</AppText>
+        <AppText style={{ fontSize: 16, fontWeight: '800' }}>Progress photos</AppText>
         {photos.length >= 2 ? <SmallButton title="Compare" onPress={() => setComparing(true)} /> : null}
       </View>
-      <Button title={upload.isPending ? 'Uploading…' : 'Add photo'} onPress={() => setMenu(true)} loading={upload.isPending} disabled={!canSave} />
+      <Button title={upload.isPending ? 'Uploading…' : "Add this week's photo"} onPress={() => setMenu(true)} loading={upload.isPending} disabled={!canSave} />
       {note ? <AppText variant="small" color="danger">{note}</AppText> : null}
       {del.isError ? <AppText variant="small" color="danger">Could not delete that photo: {del.error.message}</AppText> : null}
       {photos.length === 0 ? <AppText color="muted">No progress photos yet. Add your first one to start your before and after.</AppText> : null}

@@ -7,7 +7,8 @@ import { MetricsSection } from '@/components/metrics';
 import { OverviewSection } from '@/components/overview';
 import { MeasurementsSection, PhotosSection, ScansSection } from '@/components/progress';
 import { StrengthSection } from '@/components/strength';
-import { AppText, Screen, Segmented } from '@/components/ui';
+import { BandSlot } from '@/components/band';
+import { AppText, PillTabs, Screen } from '@/components/ui';
 import { useScreenAccess } from '@/lib/screens';
 import { timezoneOf, useClientProfile, useNow } from '@/lib/today';
 import { spacing } from '@/theme';
@@ -26,17 +27,18 @@ export default function Progress() {
 
   // Only the parts the coach (or the membership tier) leaves on; the first of them opens by default.
   const options: { value: Tab; label: string }[] = [
-    ...(areas.overview ? [{ value: 'overview' as const, label: 'Overview' }, { value: 'charts' as const, label: 'Charts' }] : []),
+    ...(areas.overview ? [{ value: 'overview' as const, label: 'Overview' }, { value: 'charts' as const, label: 'Metrics' }] : []),
     ...(areas.strength ? [{ value: 'strength' as const, label: 'Strength' }] : []),
-    ...(areas.photos ? [{ value: 'photos' as const, label: 'Photos' }, { value: 'measurements' as const, label: 'Measures' }] : []),
-    ...(areas.scans ? [{ value: 'scans' as const, label: 'Scans' }] : []),
+    ...(areas.photos ? [{ value: 'photos' as const, label: 'Photos' }, { value: 'measurements' as const, label: 'Measurements' }] : []),
+    ...(areas.scans ? [{ value: 'scans' as const, label: 'Body scans' }] : []),
   ];
   const [picked, setPicked] = useState<Tab | null>(null);
   const tab = options.find((o) => o.value === picked)?.value ?? options[0]?.value;
 
   return (
     <Screen style={{ gap: spacing.md }}>
-      {options.length > 1 ? <Segmented value={tab!} onChange={setPicked} options={options} /> : null}
+      {/* The tabs are pills in the black band, as on the web. */}
+      {options.length > 1 ? <BandSlot route="progress"><PillTabs value={tab!} onChange={setPicked} options={options} /></BandSlot> : null}
       <View style={{ flex: 1 }}>
         {tab === 'overview' ? (
           <OverviewSection todayIso={todayIso} />
