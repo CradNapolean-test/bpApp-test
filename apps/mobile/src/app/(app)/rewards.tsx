@@ -4,7 +4,7 @@ import { sortRewards } from '@ballistic/shared/utils/community';
 
 import { ClubCard, RewardCard } from '@/components/community';
 import { FormsEmpty } from '@/components/forms';
-import { AppText, Button, Screen, ScrollScreen } from '@/components/ui';
+import { AppText, Button, Screen, ScrollScreen, SectionLabel } from '@/components/ui';
 import { useRewardList, useRewardProgress } from '@/lib/community';
 import { spacing, useTheme } from '@/theme';
 
@@ -33,11 +33,15 @@ export default function Rewards() {
   const sorted = sortRewards(list.data, sessions, months, grantedIds);
   return (
     <ScrollScreen refreshing={list.isRefetching || progress.isRefetching} onRefresh={() => { list.refetch(); progress.refetch(); }}>
-      <ClubCard sessions={sessions} />
+      <View style={{ gap: 10 }}>
+        <SectionLabel>Session clubs</SectionLabel>
+        <ClubCard sessions={sessions} />
+      </View>
       {sorted.length === 0 ? (
         <FormsEmpty icon="gift" title="No rewards yet" text="Loyalty gifts like bottles and hoodies will show up here." />
       ) : (
         <View style={{ gap: spacing.sm }}>
+          <SectionLabel>Rewards</SectionLabel>
           {sorted.map((r) => <RewardCard key={r.id} reward={r} sessions={sessions} months={months} grantedIds={grantedIds} />)}
         </View>
       )}

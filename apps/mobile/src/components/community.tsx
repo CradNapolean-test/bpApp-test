@@ -87,7 +87,7 @@ export function ClubCard({ sessions }: { sessions: number }) {
   const inClub = club.earned.length > 0 ? club.earned[club.earned.length - 1] : null;
   return (
     <Card style={{ gap: 6 }}>
-      <AppText variant="small" color="muted" style={{ fontWeight: '800', textTransform: 'uppercase', letterSpacing: 1 }}>Session clubs</AppText>
+      <AppText style={{ fontSize: 30, fontWeight: '900', lineHeight: 34 }}>{sessions} session{sessions === 1 ? '' : 's'}</AppText>
       <AppText style={{ fontWeight: '800' }}>{inClub != null ? `You're in the ${inClub} club` : `${club.toGo} sessions to the ${club.next} club`}</AppText>
       {inClub != null ? <AppText variant="small" color="muted">{club.toGo} more session{club.toGo === 1 ? '' : 's'} to the {club.next} club</AppText> : null}
       <ClubBar progress={club} />

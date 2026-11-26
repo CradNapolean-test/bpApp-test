@@ -8,7 +8,6 @@ import { reviewedByLine, type ReviewMark } from '@ballistic/shared/utils/checkin
 
 import { Pressable } from '@/components/press';
 import { ChoiceRow, Input } from '@/components/fields';
-import { IconChip } from '@/components/home';
 import { Icon, type IconName } from '@/components/icons';
 import { AppText, Button, Card } from '@/components/ui';
 import { radius, spacing, useTheme } from '@/theme';
@@ -130,11 +129,12 @@ export function QuestionCard({
 
 // The "nothing here yet" block (also used by Events, Rewards, Resources and the recipe list).
 export function FormsEmpty({ text, icon = 'fileText', title = 'No forms yet' }: { text: string; icon?: IconName; title?: string }) {
+  const t = useTheme();
   return (
-    <View style={{ alignItems: 'center', gap: 10, paddingVertical: spacing.xl }}>
-      <IconChip icon={icon} size={52} />
-      <AppText variant="heading">{title}</AppText>
-      <AppText color="muted" style={{ textAlign: 'center' }}>{text}</AppText>
+    <View style={{ alignItems: 'center', gap: 6, paddingVertical: spacing.xl, paddingHorizontal: spacing.md, borderRadius: radius.card, borderWidth: 1, borderStyle: 'dashed', borderColor: t.border }}>
+      <Icon name={icon} size={30} color={t.muted} />
+      <AppText style={{ fontSize: 14, fontWeight: '600', marginTop: 4 }}>{title}</AppText>
+      <AppText variant="small" color="muted" style={{ textAlign: 'center' }}>{text}</AppText>
     </View>
   );
 }

@@ -5,7 +5,7 @@ import { FEEDBACK_COMMENT_MAX } from '@ballistic/shared/utils/community';
 
 import { StarRating } from '@/components/community';
 import { Input } from '@/components/fields';
-import { AppText, Button, Card, ScrollScreen } from '@/components/ui';
+import { AppText, Button, Card, ScrollScreen, SectionLabel } from '@/components/ui';
 import { useSubmitFeedback } from '@/lib/community';
 import { spacing } from '@/theme';
 
@@ -31,10 +31,11 @@ export default function Feedback() {
 
   return (
     <ScrollScreen>
+      <SectionLabel>How are we doing?</SectionLabel>
       <Card style={{ gap: spacing.md }}>
-        <View style={{ gap: 2 }}>
-          <AppText style={{ fontWeight: '800', fontSize: 17 }}>How are we doing?</AppText>
-          <AppText variant="small" color="muted">Rate your experience at Ballistic Performance and tell us what we can do better.</AppText>
+        <View style={{ gap: 4 }}>
+          <AppText>Rate your experience at Ballistic Performance and tell us what is working and what is not.</AppText>
+          <AppText variant="small" color="muted">Your name is sent with your feedback, so the gym knows who it is from.</AppText>
         </View>
         <StarRating value={rating} onChange={(n) => { setRating(n); setSent(false); }} />
         <Input
@@ -48,7 +49,7 @@ export default function Feedback() {
         />
         {send.isError ? <AppText color="danger">{send.error.message}</AppText> : null}
         {sent ? <AppText color="success" style={{ fontWeight: '700' }}>Thanks for your feedback!</AppText> : null}
-        <Button tone="accent" title={send.isPending ? 'Sending…' : sent ? 'Sent ✓' : 'Send feedback'} onPress={submit} loading={send.isPending} disabled={rating === 0 || sent} />
+        <Button title={send.isPending ? 'Sending…' : sent ? 'Sent ✓' : 'Send feedback'} onPress={submit} loading={send.isPending} disabled={rating === 0 || sent} />
       </Card>
     </ScrollScreen>
   );
