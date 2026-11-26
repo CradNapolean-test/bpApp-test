@@ -99,18 +99,6 @@ export default function Workouts() {
     <>
       <ScrollScreen refreshing={overviewQ.isRefetching} onRefresh={() => overviewQ.refetch()}>
         <BandSlot route="workouts"><TrainingTabs current="workouts" /></BandSlot>
-        <View style={{ gap: 2 }}>
-          <AppText variant="title">{current.name}</AppText>
-          <AppText color="muted">
-            {!current.start_date
-              ? 'No start date yet. Ask your coach.'
-              : currentWeek
-                ? `Week ${currentWeek} of ${current.totalWeeks}`
-                : current.totalWeeks > 0
-                  ? 'This programme has finished.'
-                  : 'No workouts in this programme yet.'}
-          </AppText>
-        </View>
 
         {notice ? (
           <View style={{ backgroundColor: t.accentSoft, borderRadius: 16, padding: spacing.md, gap: 2 }}>
@@ -125,15 +113,30 @@ export default function Workouts() {
           </View>
         ) : null}
 
-        {weeks.length ? (
-          <>
-            <WeekPills weeks={weeks} active={shownWeek} current={currentWeek} onChange={setPickedWeek} />
-            <View style={{ gap: spacing.sm }}>
-              {shownDays.map((d) => <DayCard key={d.id} day={d} />)}
-              {shownDays.length === 0 ? <AppText color="muted">No workouts in this week.</AppText> : null}
-            </View>
-          </>
-        ) : null}
+        {/* The programme is one card: its name, the week, the week pills and the days (web). */}
+        <Card style={{ gap: spacing.md }}>
+          <View style={{ gap: 2 }}>
+            <AppText style={{ fontSize: 18, fontWeight: '800' }}>{current.name}</AppText>
+            <AppText style={{ fontSize: 14, fontWeight: '600', color: t.accentStrong }}>
+              {!current.start_date
+                ? 'No start date yet. Ask your coach.'
+                : currentWeek
+                  ? `Week ${currentWeek} of ${current.totalWeeks}`
+                  : current.totalWeeks > 0
+                    ? 'This programme has finished.'
+                    : 'No workouts in this programme yet.'}
+            </AppText>
+          </View>
+          {weeks.length ? (
+            <>
+              <WeekPills weeks={weeks} active={shownWeek} current={currentWeek} onChange={setPickedWeek} />
+              <View style={{ gap: spacing.sm }}>
+                {shownDays.map((d) => <DayCard key={d.id} day={d} />)}
+                {shownDays.length === 0 ? <AppText color="muted">No workouts in this week.</AppText> : null}
+              </View>
+            </>
+          ) : null}
+        </Card>
 
         {maxNote ? <AppText color="success" style={{ fontWeight: '600' }}>{maxNote}</AppText> : null}
         <Card style={{ gap: spacing.sm }}>

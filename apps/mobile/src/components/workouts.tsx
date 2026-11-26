@@ -72,9 +72,9 @@ export function WeekPills({ weeks, active, current, onChange }: { weeks: number[
         {weeks.map((w) => {
           const on = w === active;
           return (
-            <Pressable key={w} onLayout={(e) => { xs.current[w] = e.nativeEvent.layout.x; if (w === active) scrollToActive(); }} onPress={() => onChange(w)} accessibilityRole="button" accessibilityState={{ selected: on }} style={{ paddingHorizontal: 16, paddingVertical: 9, borderRadius: 999, backgroundColor: on ? t.accent : t.card, borderWidth: on ? 0 : 1, borderColor: t.border, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <AppText style={{ fontWeight: '800', color: on ? t.accentForeground : t.foreground }}>Week {w}</AppText>
-              {w === current ? <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: on ? t.accentForeground : t.accent }} /> : null}
+            <Pressable key={w} onLayout={(e) => { xs.current[w] = e.nativeEvent.layout.x; if (w === active) scrollToActive(); }} onPress={() => onChange(w)} accessibilityRole="button" accessibilityState={{ selected: on }} style={{ paddingHorizontal: 16, paddingVertical: 9, borderRadius: 999, backgroundColor: on ? t.action : t.card, borderWidth: on ? 0 : 1, borderColor: t.border, flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 }}>
+              <AppText style={{ fontWeight: '800', color: on ? t.actionForeground : t.foreground }}>Week {w}</AppText>
+              {w === current ? <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: t.accent }} /> : null}
             </Pressable>
           );
         })}

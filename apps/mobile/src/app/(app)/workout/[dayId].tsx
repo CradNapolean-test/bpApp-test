@@ -1,3 +1,4 @@
+import { BandSlot } from '@/components/band';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
@@ -144,10 +145,7 @@ export default function WorkoutDay() {
   return (
     <>
       <ScrollScreen refreshing={dayQ.isRefetching} onRefresh={() => dayQ.refetch()}>
-        <View style={{ gap: 2 }}>
-          <AppText variant="title">{d.day.day_label}</AppText>
-          <AppText color="muted">Week {d.day.week_num}</AppText>
-        </View>
+        <BandSlot route="workout/[dayId]" eyebrow={`Week ${d.day.week_num}`} title={d.day.day_label} />
         {d.day.notes ? <AppText color="muted">{d.day.notes}</AppText> : null}
 
         {progress.total ? (
