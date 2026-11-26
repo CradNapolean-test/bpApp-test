@@ -6,18 +6,17 @@ import { bigDogCount } from '@ballistic/shared/bigDog';
 import { longDate } from '@ballistic/shared/utils/progress';
 import { WEIGHT_UNIT_OPTIONS, weightUnitOf, type WeightUnit } from '@ballistic/shared/utils/weightUnits';
 
-import { ChangeEmailForm, ChangePasswordForm, DeletionCard, InfoCard, ProfileHeader, SectionHeader, SwitchRow, ThemeChoice } from '@/components/account';
+import { ChangeEmailForm, ChangePasswordForm, DeletionCard, ProfileAvatar, ProfileChips, SwitchRow, ThemeChoice } from '@/components/account';
+import { BandSlot } from '@/components/band';
 import { BigDogCard } from '@/components/bigdog';
 import { hasPushRow, PushSettingRow } from '@/components/push';
 import { useSignOutGuard } from '@/components/sync';
 import { AppText, ListGroup, ListRow, ScrollScreen, SectionLabel, Segmented } from '@/components/ui';
-import { useGymName, useUpdateProfileSetting } from '@/lib/account';
+import { useUpdateProfileSetting } from '@/lib/account';
 import { useBigDogResults } from '@/lib/bigDog';
-import { useUnreadNotifications } from '@/lib/notifications';
 import { usePushControls } from '@/lib/push';
 import { useSession } from '@/lib/session';
 import { useClientProfile, useCredits } from '@/lib/today';
-import { useMe } from '@/lib/useMe';
 import { spacing, useThemePreference } from '@/theme';
 
 type OpenRow = 'password' | 'email' | null;
@@ -29,12 +28,9 @@ export default function Account() {
   const { session } = useSession();
   const signOutGuard = useSignOutGuard();
   const push = usePushControls();
-  const me = useMe().data;
   const profile = useClientProfile().data ?? null;
   const credits = useCredits().data;
-  const gym = useGymName(me?.gymId).data ?? null;
   const bigDog = useBigDogResults();
-  const unread = useUnreadNotifications().data ?? 0;
   const themePreference = useThemePreference();
   const setting = useUpdateProfileSetting();
   const [openRow, setOpenRow] = useState<OpenRow>(null);
@@ -43,40 +39,24 @@ export default function Account() {
   const name = profile?.name?.trim() || email;
   const membership = credits?.membership ?? null;
   const plan = membership?.package?.name ?? null;
-  const planLine = plan ? (membership?.scheduled_end ? `${plan} — ends ${longDate(membership.scheduled_end)}` : plan) : null;
-  const pill = [plan, gym].filter(Boolean).join(' · ') || null;
-  const details = [
-    profile?.date_of_birth ? { label: 'Date of birth', value: longDate(profile.date_of_birth) } : null,
-    profile?.phone ? { label: 'Phone', value: profile.phone } : null,
-    planLine ? { label: 'Membership', value: planLine } : null,
-    gym ? { label: 'Site', value: gym } : null,
-  ].filter((r): r is { label: string; value: string } => r !== null);
   const deletionRequested = profile?.deletion_requested_at != null;
+
+  const bandLine = [profile?.date_of_birth ? longDate(profile.date_of_birth) : null, profile?.phone ?? null].filter(Boolean).join(' · ') || null;
 
   return (
     <ScrollScreen>
-      <ProfileHeader name={name} email={email} pill={pill} />
+      <BandSlot route="account" title={name} subtitle={name !== email ? email : undefined} lead={<ProfileAvatar name={name} />}>
+        <ProfileChips plan={plan} line={bandLine} />
+      </BandSlot>
 
       {bigDog.isSuccess ? <BigDogCard count={bigDogCount(bigDog.data)} onPress={() => router.navigate('/bigdog')} /> : null}
 
       <View>
-        <SectionHeader title="My details" action={{ label: 'Edit', onPress: () => router.navigate('/details') }} />
-        {details.length > 0 ? (
-          <InfoCard rows={details} />
-        ) : (
-          <ListGroup>
-            <View style={{ padding: spacing.md }}>
-              <AppText color="muted">Nothing added yet. Tap Edit to add your details, goal and weights.</AppText>
-            </View>
-          </ListGroup>
-        )}
-      </View>
-
-      <View>
         <SectionLabel>My account</SectionLabel>
         <ListGroup>
-          <ListRow icon="bell" tone="neutral" title="Notifications" subtitle={unread > 0 ? `${unread} new` : 'You’re all caught up'} onPress={() => router.navigate('/notifications')} />
+          <ListRow icon="userCog" title="Personal details & goals" subtitle="Contact details, your goal and weights" onPress={() => router.navigate('/details')} />
           <ListRow icon="wallet" title="Credits & membership" subtitle="Balance, history and your plan" onPress={() => router.navigate('/credits')} />
+          <ListRow icon="gift" title="Rewards & clubs" subtitle="Milestones and loyalty gifts" onPress={() => router.navigate('/rewards')} />
           <ListRow icon="lock" tone="neutral" title="Change password" onPress={() => setOpenRow(openRow === 'password' ? null : 'password')} />
           {openRow === 'password' ? <ChangePasswordForm /> : null}
           <ListRow icon="mail" tone="neutral" title="Change email" onPress={() => setOpenRow(openRow === 'email' ? null : 'email')} />

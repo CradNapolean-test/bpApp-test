@@ -8,21 +8,27 @@ import { newPasswordProblem } from '@/lib/currentPassword';
 import { useChangeEmail, useChangePassword, useSaveTheme } from '@/lib/account';
 import { spacing, useTheme } from '@/theme';
 
-// The top of the profile: a teal-ringed circle with the member's initials, their name, email and a small pill (plan and site).
-export function ProfileHeader({ name, email, pill }: { name: string; email: string; pill: string | null }) {
+// The member's avatar in the black band: a teal rounded square with their initials (web MemberHeader `lead`).
+export function ProfileAvatar({ name }: { name: string }) {
   const t = useTheme();
   return (
-    <View style={{ alignItems: 'center', gap: 4, paddingVertical: spacing.sm }}>
-      <View style={{ width: 76, height: 76, borderRadius: 38, backgroundColor: t.accentSoft, borderWidth: 2, borderColor: t.accent, alignItems: 'center', justifyContent: 'center' }}>
-        <AppText style={{ color: t.accentText, fontSize: 26, fontWeight: '900' }}>{initialsOf(name)}</AppText>
-      </View>
-      <AppText style={{ fontSize: 20, fontWeight: '800', marginTop: spacing.sm }}>{name}</AppText>
-      {name !== email ? <AppText variant="small" color="muted">{email}</AppText> : null}
-      {pill ? (
-        <View style={{ marginTop: spacing.xs, backgroundColor: t.accentSoft, borderColor: 'rgba(42,191,191,0.28)', borderWidth: 1, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 5 }}>
-          <AppText style={{ color: t.accentText, fontSize: 11, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase' }}>{pill}</AppText>
+    <View style={{ width: 52, height: 52, borderRadius: 16, backgroundColor: t.accent, alignItems: 'center', justifyContent: 'center' }}>
+      <AppText style={{ color: '#041f1f', fontSize: 19, fontWeight: '900' }}>{initialsOf(name)}</AppText>
+    </View>
+  );
+}
+
+// Under the name in the band: the plan as a tinted pill, then the details that used to be a card (date of birth, phone).
+export function ProfileChips({ plan, line }: { plan: string | null; line: string | null }) {
+  if (!plan && !line) return null;
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+      {plan ? (
+        <View style={{ borderRadius: 999, paddingHorizontal: 12, minHeight: 28, justifyContent: 'center', backgroundColor: 'rgba(42,191,191,0.2)' }}>
+          <AppText style={{ color: '#5fd6d6', fontSize: 12, fontWeight: '800' }} numberOfLines={1}>{plan}</AppText>
         </View>
       ) : null}
+      {line ? <AppText style={{ color: '#a1a1aa', fontSize: 12, flexShrink: 1 }}>{line}</AppText> : null}
     </View>
   );
 }

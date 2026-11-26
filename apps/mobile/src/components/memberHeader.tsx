@@ -43,6 +43,7 @@ export function MemberHeaderBand({
   title,
   subtitle,
   large = false,
+  lead,
   showMessages = true,
   showBell = true,
   onBack,
@@ -53,6 +54,8 @@ export function MemberHeaderBand({
   subtitle?: string;
   // Home's greeting is a size up from a screen title.
   large?: boolean;
+  // Something to the left of the title (the member's avatar on Profile).
+  lead?: ReactNode;
   showMessages?: boolean;
   showBell?: boolean;
   // A screen opened from a tab: a round back button to the left of the title.
@@ -75,6 +78,7 @@ export function MemberHeaderBand({
               </View>
             </Pressable>
           ) : null}
+          {lead}
           <View style={{ flex: 1, minWidth: 0 }}>
             {eyebrow ? <AppText style={{ color: '#a1a1aa', fontSize: 13 }} numberOfLines={1}>{eyebrow}</AppText> : null}
             <AppText maxFontSizeMultiplier={1.3} style={{ color: '#f4f4f5', fontSize: large ? 28 : 24, fontWeight: '800', lineHeight: large ? 34 : 30 }} numberOfLines={1} accessibilityRole="header">{title}</AppText>

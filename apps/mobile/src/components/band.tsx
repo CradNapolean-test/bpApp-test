@@ -5,7 +5,7 @@ import { createContext, useContext, useEffect, useSyncExternalStore, type ReactN
 // <BandSlot route="food">...</BandSlot>. The children render INSIDE the band's tree, so they read OnBandContext and draw themselves for a dark
 // background. Several screens stay mounted at once (tabs keep them), so each slot is keyed by the screen's route name.
 
-type Slot = { eyebrow?: string; node: ReactNode };
+type Slot = { eyebrow?: string; title?: string; subtitle?: string; lead?: ReactNode; node: ReactNode };
 
 const slots = new Map<string, Slot | null>();
 const listeners = new Set<() => void>();
@@ -27,11 +27,11 @@ export function useBandSlot(route: string): Slot | null {
 }
 
 // Put `children` in the band of the screen called `route`. Renders nothing where it stands.
-export function BandSlot({ route, eyebrow, children }: { route: string; eyebrow?: string; children: ReactNode }) {
+export function BandSlot({ route, eyebrow, title, subtitle, lead, children }: { route: string; eyebrow?: string; title?: string; subtitle?: string; lead?: ReactNode; children?: ReactNode }) {
   'use no memo';
   // Every render hands the band the current children (they close over the screen's state); the screen itself is not re-rendered by this.
   useEffect(() => {
-    setSlot(route, { eyebrow, node: children });
+    setSlot(route, { eyebrow, title, subtitle, lead, node: children });
   });
   useEffect(() => () => setSlot(route, null), [route]);
   return null;

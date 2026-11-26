@@ -178,8 +178,10 @@ function AppHeader({ routeName, title }: { routeName: string; title?: string }) 
   // Tab pages: the title alone. Pages opened from a tab: a back button, the title and what the page keeps in the band (pills, date strip).
   return (
     <MemberHeaderBand
-      title={title ?? ''}
+      title={slot?.title ?? title ?? ''}
       eyebrow={slot?.eyebrow}
+      subtitle={slot?.subtitle}
+      lead={slot?.lead}
       onBack={isTab || !fallback ? undefined : goBack}
       showMessages={routeName !== 'chat'}
       showBell={routeName !== 'notifications'}>
