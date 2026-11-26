@@ -22,22 +22,22 @@ export function dayLabel(iso: string, todayIso: string): string {
 const longDay = (iso: string) => parseDay(iso).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-// ---------- credits header (taps through to the credits screen) ----------
+// ---------- credits tile in the black band (taps through to the credits screen) ----------
 export function CreditsHeader({ balance, membership, nextReset }: { balance: number; membership: ClientMembershipRow | null; nextReset: string }) {
   const t = useTheme();
   const pkg = membership?.package;
   return (
     <Link href="/credits" asChild>
       <Pressable accessibilityRole="button" accessibilityLabel="Credits and membership">
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.md, borderWidth: 1, borderColor: t.accent, backgroundColor: t.accentSoft, borderRadius: radius.lg, paddingHorizontal: spacing.md, paddingVertical: 12 }}>
-          <View>
-            <AppText style={{ color: t.accent, fontSize: 26, fontWeight: '900', lineHeight: 28 }}>{balance}</AppText>
-            <AppText variant="small" color="muted">{balance === 1 ? 'credit' : 'credits'} left</AppText>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.md, backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: radius.card, paddingHorizontal: 16, paddingVertical: 12 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
+            <AppText style={{ color: t.accent, fontSize: 26, fontWeight: '900', lineHeight: 30 }}>{balance}</AppText>
+            <AppText style={{ color: '#f4f4f5', fontWeight: '600' }}>{balance === 1 ? 'credit' : 'credits'} left</AppText>
           </View>
           <View style={{ alignItems: 'flex-end', flexShrink: 1 }}>
-            <AppText style={{ fontWeight: '700' }} numberOfLines={1}>{pkg?.name ?? 'No membership'}</AppText>
+            <AppText style={{ color: '#f4f4f5', fontWeight: '800' }} numberOfLines={1}>{pkg?.name ?? 'No membership'}</AppText>
             {pkg ? (
-              <AppText variant="small" color="muted">
+              <AppText style={{ color: '#a1a1aa', fontSize: 13 }}>
                 {pkg.credits_per_week}/week · resets {parseDay(nextReset).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' })}
               </AppText>
             ) : null}
@@ -48,9 +48,9 @@ export function CreditsHeader({ balance, membership, nextReset }: { balance: num
   );
 }
 
-// ---------- day strip ----------
-const DAY_W = 52;
-const DAY_GAP = 6;
+// ---------- day strip (in the band: round days, as on the web) ----------
+const DAY_W = 44;
+const DAY_GAP = 8;
 
 export function DayStrip({ days, selected, sessionDates, bookedDates, onSelect }: { days: string[]; selected: string; sessionDates: Set<string>; bookedDates: Set<string>; onSelect: (d: string) => void }) {
   const t = useTheme();
@@ -80,7 +80,7 @@ export function DayStrip({ days, selected, sessionDates, bookedDates, onSelect }
       ref={scroller}
       horizontal
       showsHorizontalScrollIndicator={false}
-      contentContainerStyle={{ gap: DAY_GAP, paddingVertical: 2 }}
+      contentContainerStyle={{ gap: DAY_GAP }}
       onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}
       onScroll={(e: NativeSyntheticEvent<NativeScrollEvent>) => {
         offset.current = e.nativeEvent.contentOffset.x;
@@ -91,6 +91,7 @@ export function DayStrip({ days, selected, sessionDates, bookedDates, onSelect }
         const dt = parseDay(d);
         const active = d === selected;
         const has = sessionDates.has(d);
+        const booked = bookedDates.has(d);
         return (
           <Pressable
             key={d}
@@ -98,10 +99,11 @@ export function DayStrip({ days, selected, sessionDates, bookedDates, onSelect }
             accessibilityRole="button"
             accessibilityLabel={longDay(d)}
             accessibilityState={{ selected: active }}
-            style={{ width: DAY_W, alignItems: 'center', gap: 2, paddingVertical: 10, borderRadius: radius.lg, borderWidth: 1, borderColor: active ? t.accent : has ? t.border : 'transparent', backgroundColor: active ? t.accent : has ? t.card : 'transparent' }}>
-            <AppText style={{ fontSize: 11, fontWeight: '700', textTransform: 'uppercase', color: active ? t.accentForeground : has ? t.muted : t.border }}>{WEEKDAY_SHORT[dt.getUTCDay()]}</AppText>
-            <AppText style={{ fontSize: 16, fontWeight: '900', color: active ? t.accentForeground : has ? t.foreground : t.muted }}>{dt.getUTCDate()}</AppText>
-            <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: bookedDates.has(d) ? (active ? t.accentForeground : t.accent) : 'transparent' }} />
+            style={{ width: DAY_W, alignItems: 'center', gap: 6 }}>
+            <AppText style={{ fontSize: 11, fontWeight: active ? '700' : '600', color: active ? '#f4f4f5' : has ? '#a1a1aa' : '#52525b' }}>{WEEKDAY_SHORT[dt.getUTCDay()]}</AppText>
+            <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: active ? '#f4f4f5' : has ? 'rgba(255,255,255,0.1)' : 'transparent', borderWidth: booked && !active ? 2 : 0, borderColor: t.accent }}>
+              <AppText style={{ fontSize: 15, fontWeight: active ? '800' : '600', color: active ? '#1d1d1b' : has ? '#f4f4f5' : '#52525b' }}>{dt.getUTCDate()}</AppText>
+            </View>
           </Pressable>
         );
       })}
@@ -114,22 +116,26 @@ export function SessionSlot({ occ, existing, onBook, onManage }: { occ: Schedule
   const t = useTheme();
   const state = slotState(occ, existing);
   const s = spots(occ);
-  const tone = s.full ? t.danger : s.scarce ? t.warning : t.muted;
-  const pill = (label: string, color: string, bg: string, onPress: () => void) => (
-    <Pressable onPress={onPress} accessibilityRole="button" style={{ backgroundColor: bg, borderRadius: 999, paddingHorizontal: 18, paddingVertical: 9 }}>
+  // "9:30am" -> big "9:30" over a small "am".
+  const time = formatClassTime(occ.startTime);
+  const m = /^(\d{1,2}:\d{2})\s*(am|pm)$/i.exec(time ?? '');
+  const pill = (label: string, color: string, bg: string, onPress: () => void, border?: string) => (
+    <Pressable onPress={onPress} accessibilityRole="button" style={{ backgroundColor: bg, borderRadius: 12, minWidth: 72, height: 44, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', borderWidth: border ? 1.5 : 0, borderColor: border }}>
       <AppText style={{ color, fontWeight: '800' }}>{label}</AppText>
     </Pressable>
   );
+  const chipBg = s.full ? 'rgba(239,68,68,0.12)' : s.scarce ? 'rgba(245,158,11,0.15)' : t.accentSoft;
+  const chipFg = s.full ? t.danger : s.scarce ? t.warning : t.accentStrong;
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, padding: 14, borderRadius: radius.lg, borderWidth: 1, borderColor: state === 'booked' ? t.success : t.border, backgroundColor: state === 'booked' ? 'rgba(16,185,129,0.08)' : t.card }}>
-      <View style={{ flexShrink: 1, gap: 2 }}>
-        <AppText style={{ fontSize: 20, fontWeight: '800' }}>{formatClassTime(occ.startTime)}</AppText>
-        <AppText variant="small" color="muted" numberOfLines={1}>{occ.className}</AppText>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 }}>
-          <View style={{ width: 56, height: 4, borderRadius: 2, backgroundColor: t.cardMuted, overflow: 'hidden' }}>
-            <View style={{ width: `${s.fillPct}%`, height: 4, backgroundColor: s.full ? t.danger : s.scarce ? t.warning : t.accent }} />
-          </View>
-          <AppText variant="small" style={{ color: tone, fontWeight: '600' }}>{s.full ? 'Full' : `${s.left} left`}</AppText>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 12, borderRadius: radius.card, borderWidth: 1, borderColor: state === 'booked' ? t.success : t.border, backgroundColor: state === 'booked' ? 'rgba(16,185,129,0.08)' : t.card }}>
+      <View style={{ width: 52, alignItems: 'center' }}>
+        <AppText style={{ fontSize: 20, fontWeight: '800' }}>{m ? m[1] : time}</AppText>
+        {m ? <AppText style={{ fontSize: 12, color: t.muted }}>{m[2].toLowerCase()}</AppText> : null}
+      </View>
+      <View style={{ flex: 1, minWidth: 0, gap: 4, alignItems: 'flex-start' }}>
+        <AppText style={{ fontSize: 15, fontWeight: '800' }} numberOfLines={2}>{occ.className}</AppText>
+        <View style={{ borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3, backgroundColor: chipBg }}>
+          <AppText style={{ fontSize: 12, fontWeight: '700', color: chipFg }}>{s.full ? 'Full' : `${s.left} left`}</AppText>
         </View>
       </View>
       {state === 'booked'
@@ -137,7 +143,7 @@ export function SessionSlot({ occ, existing, onBook, onManage }: { occ: Schedule
         : state === 'waitlisted'
           ? pill('On waitlist', t.warning, 'rgba(245,158,11,0.15)', onManage)
           : state === 'full'
-            ? pill('Waitlist', t.warning, 'transparent', onBook)
+            ? pill('Waitlist', t.warning, 'transparent', onBook, t.warning)
             : pill('Book', t.accentForeground, t.accent, onBook)}
     </View>
   );

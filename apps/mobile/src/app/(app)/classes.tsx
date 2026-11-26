@@ -6,6 +6,7 @@ import { bookableOccurrences, bookingWindowDays, isMorning, nextResetDate } from
 import { nowLocalMs } from '@ballistic/shared/utils/cancelDeadline';
 import { addDays, formatClassTime, isoDateInTz, toIsoDate } from '@ballistic/shared/utils/dates';
 
+import { BandSlot } from '@/components/band';
 import { BookSheet, CancelSheet, CreditsHeader, DayStrip, dayLabel, MyBookingCard, SessionSlot } from '@/components/classes';
 import { stripSwipe } from '@/components/daySwipe';
 import { CardsSkeleton } from '@/components/skeleton';
@@ -47,6 +48,7 @@ export default function Classes() {
   const [picked, setPicked] = useState<string | null>(null);
   const [sheet, setSheet] = useState<Sheet>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [showPolicy, setShowPolicy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   if (profileQ.isPending || meQ.isPending) return <CardsSkeleton rows={5} height={72} />;
@@ -122,19 +124,26 @@ export default function Classes() {
     <>
       {/* Swiping sideways goes to the day before or after on the strip, on the timetable only (an empty swipe keeps the list as it is). */}
       <ScrollScreen refreshing={refreshing} onRefresh={refresh} swipe={view === 'book' ? stripSwipe(days, selected, setPicked) : {}}>
-        <CreditsHeader balance={creditsQ.data?.balance ?? 0} membership={membership} nextReset={nextResetDate(todayIso)} />
-        <Segmented<View_> value={view} onChange={(v) => { setNote(null); setView(v); }} options={[{ value: 'book', label: 'Book a session' }, { value: 'mine', label: bookings.length ? `My bookings (${bookings.length})` : 'My bookings' }]} />
-        <AppText variant="small" color="muted">{policy}</AppText>
+        <BandSlot route="classes" eyebrow={new Date(todayIso + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' })}>
+          <CreditsHeader balance={creditsQ.data?.balance ?? 0} membership={membership} nextReset={nextResetDate(todayIso)} />
+          {view === 'book' ? (
+            <View style={{ gap: 8 }}>
+              <DayStrip days={days} selected={selected} sessionDates={sessionDates} bookedDates={bookedDates} onSelect={(d) => setPicked(d)} />
+              <AppText style={{ fontSize: 12, color: '#a1a1aa' }}>{bookedDates.size > 0 ? `Booked ${bookedDates.size} day${bookedDates.size === 1 ? '' : 's'} ahead.` : 'Nothing booked yet.'}</AppText>
+            </View>
+          ) : null}
+          <Segmented<View_> value={view} onChange={(v) => { setNote(null); setView(v); }} options={[{ value: 'book', label: 'Timetable' }, { value: 'mine', label: bookings.length ? `My bookings (${bookings.length})` : 'My bookings' }]} />
+        </BandSlot>
         {note ? <AppText color="success" style={{ fontWeight: '600' }}>{note}</AppText> : null}
         {scheduleQ.isError ? <AppText color="danger">Could not load the timetable: {scheduleQ.error.message}</AppText> : null}
 
         {view === 'book' ? (
           <>
-            <AppText variant="small" color="muted" style={{ fontWeight: '600' }}>
-              {new Date(selected + 'T00:00:00Z').toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })}
-            </AppText>
-            <DayStrip days={days} selected={selected} sessionDates={sessionDates} bookedDates={bookedDates} onSelect={(d) => setPicked(d)} />
-            <AppText variant="heading">{dayLabel(selected, todayIso)}</AppText>
+            <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, paddingHorizontal: 4 }}>
+              <AppText style={{ fontSize: 16, fontWeight: '800' }}>{dayLabel(selected, todayIso)}</AppText>
+              <AppText onPress={() => setShowPolicy((v) => !v)} accessibilityRole="button" style={{ fontSize: 13, fontWeight: '700', color: t.accentStrong, minHeight: 36, textAlignVertical: 'center' }}>Cancellation policy</AppText>
+            </View>
+            {showPolicy ? <AppText variant="small" color="muted">{policy}</AppText> : null}
             {scheduleQ.isPending ? (
               <ActivityIndicator color={t.accent} />
             ) : dayOccs.length === 0 ? (

@@ -224,11 +224,13 @@ export function ListRow({ title, subtitle, right, onPress, destructive, icon, to
 // Two or three options, one selected (e.g. Book / My bookings).
 export function Segmented<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { value: T; label: string }[] }) {
   const t = useTheme();
+  // In the black band: a dark track with a near-white lit segment (web).
+  const onBand = useOnBand();
   return (
-    <View style={{ flexDirection: 'row', backgroundColor: t.cardMuted, borderRadius: radius.md, padding: 4 }}>
+    <View style={{ flexDirection: 'row', backgroundColor: onBand ? 'rgba(255,255,255,0.1)' : t.cardMuted, borderRadius: radius.md, padding: 4 }}>
       {options.map((o) => (
-        <DimPressable key={o.value} onPress={() => onChange(o.value)} accessibilityRole="button" accessibilityState={{ selected: o.value === value }} style={{ flex: 1, minHeight: 40, justifyContent: 'center', borderRadius: radius.md - 2, backgroundColor: o.value === value ? t.card : 'transparent', alignItems: 'center' }}>
-          <AppText variant="small" maxFontSizeMultiplier={1.3} style={{ fontWeight: '700', color: o.value === value ? t.foreground : t.muted }}>{o.label}</AppText>
+        <DimPressable key={o.value} onPress={() => onChange(o.value)} accessibilityRole="button" accessibilityState={{ selected: o.value === value }} style={{ flex: 1, minHeight: 44, justifyContent: 'center', borderRadius: radius.md - 2, backgroundColor: o.value === value ? (onBand ? '#f4f4f5' : t.card) : 'transparent', alignItems: 'center' }}>
+          <AppText variant="small" maxFontSizeMultiplier={1.3} style={{ fontWeight: '700', color: onBand ? (o.value === value ? '#1d1d1b' : '#d4d4d8') : o.value === value ? t.foreground : t.muted }}>{o.label}</AppText>
         </DimPressable>
       ))}
     </View>
