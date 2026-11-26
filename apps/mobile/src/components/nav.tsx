@@ -1,22 +1,17 @@
 import { useRouter, type Href, type Tabs } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Keyboard, Platform, Pressable, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/ui';
+import { useBandSlot } from '@/components/band';
 import { INK, MemberHeaderBand, ON_TEAL } from '@/components/memberHeader';
 import { Icon, type IconName } from '@/components/icons';
-import { SyncStrip } from '@/components/sync';
 import { useChatUnread, useOwnUserId } from '@/lib/chat';
-import { useUnreadNotifications } from '@/lib/notifications';
 import { useTheme } from '@/theme';
 
 // The member app's frame, matching the web app: four tabs along the bottom (Home / Book / Coach / Profile) and one
 // header on top. Everything else (food, workouts, chat, progress, ...) is opened from one of the four and keeps that
 // tab lit, with a back arrow in the header.
-
-// Phone-width column on wide screens (the browser version); the same width the screens use.
-const MAX_WIDTH = 520;
 
 // The tab bar and header props, taken from the Tabs component itself (expo-router does not export these types).
 type TabsProps = React.ComponentProps<typeof Tabs>;
@@ -170,57 +165,26 @@ export function BottomTabs({ state, emitter, navigateToTab, insets }: BottomTabB
   );
 }
 
-// A rounded-square tile with an icon, as on the web's header. `lit` fills it with the accent (new messages).
-function HeaderButton({ icon, label, onPress, count, dot, lit }: { icon: IconName; label: string; onPress: () => void; count?: number; dot?: boolean; lit?: boolean }) {
-  const t = useTheme();
-  return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} hitSlop={6}>
-      <View style={{ width: 36, height: 36, borderRadius: 12, backgroundColor: lit ? t.accent : t.cardMuted, alignItems: 'center', justifyContent: 'center' }}>
-        <Icon name={icon} size={20} color={lit ? t.accentForeground : t.chromeIcon} />
-        {count && count > 0 ? (
-          <View style={{ position: 'absolute', top: -2, right: -2, minWidth: 18, height: 18, paddingHorizontal: 4, borderRadius: 9, backgroundColor: t.danger, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: t.background }}>
-            <AppText style={{ color: '#fff', fontSize: 10, fontWeight: '800', lineHeight: 12 }}>{count > 9 ? '9+' : count}</AppText>
-          </View>
-        ) : null}
-        {dot ? <View style={{ position: 'absolute', top: 6, right: 6, width: 10, height: 10, borderRadius: 5, backgroundColor: t.danger, borderWidth: 2, borderColor: t.cardMuted }} /> : null}
-      </View>
-    </Pressable>
-  );
-}
-
 function AppHeader({ routeName, title }: { routeName: string; title?: string }) {
-  const t = useTheme();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
-  const clientId = useOwnUserId();
-  const unreadChat = useChatUnread(clientId).data ?? 0;
-  const unreadNotes = useUnreadNotifications().data ?? 0;
+  const slot = useBandSlot(routeName);
 
-  if (routeName === 'classes' || routeName === 'coach' || routeName === 'account') return <MemberHeaderBand title={title ?? ''} />;
   const fallback = BACK_TO[routeName];
   // Switching between a page's pills (Food Tracking / Meal Planner / Recipes, ...) is not a step the back arrow should retrace:
   // like the web, it leaves the group for the page it was opened from.
   const goBack = () => (PILL_PAGES.has(routeName) && fallback ? router.navigate(fallback) : router.canGoBack() ? router.back() : fallback ? router.replace(fallback) : undefined);
 
+  const isTab = routeName === 'classes' || routeName === 'coach' || routeName === 'account';
+  // Tab pages: the title alone. Pages opened from a tab: a back button, the title and what the page keeps in the band (pills, date strip).
   return (
-    <View style={{ backgroundColor: t.background, paddingTop: insets.top }}>
-      <View style={{ width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center', height: 56, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16 }}>
-        {(
-          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minWidth: 0 }}>
-            {fallback ? (
-              <Pressable onPress={goBack} accessibilityRole="button" accessibilityLabel="Back" hitSlop={8} style={{ width: 36, height: 36, borderRadius: 12, backgroundColor: t.cardMuted, alignItems: 'center', justifyContent: 'center' }}>
-                <Icon name="arrowLeft" size={16} color={t.chromeIcon} />
-              </Pressable>
-            ) : null}
-            <AppText maxFontSizeMultiplier={1.3} style={{ fontSize: 20, fontWeight: '800', flexShrink: 1 }} numberOfLines={1} accessibilityRole="header">{title ?? ''}</AppText>
-          </View>
-        )}
-
-        {routeName !== 'chat' ? <HeaderButton icon="messageSquare" label={unreadChat > 0 ? `Messages, ${unreadChat} unread` : 'Messages'} count={unreadChat} lit={unreadChat > 0} onPress={() => router.navigate('/chat')} /> : null}
-        {routeName !== 'notifications' ? <HeaderButton icon="bell" label={unreadNotes > 0 ? `Notifications, ${unreadNotes} new` : 'Notifications'} dot={unreadNotes > 0} onPress={() => router.navigate('/notifications')} /> : null}
-      </View>
-      <SyncStrip />
-    </View>
+    <MemberHeaderBand
+      title={title ?? ''}
+      eyebrow={slot?.eyebrow}
+      onBack={isTab || !fallback ? undefined : goBack}
+      showMessages={routeName !== 'chat'}
+      showBell={routeName !== 'notifications'}>
+      {slot?.node}
+    </MemberHeaderBand>
   );
 }
 

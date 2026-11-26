@@ -1,3 +1,4 @@
+import { BandSlot } from '@/components/band';
 import { useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
@@ -102,7 +103,7 @@ export default function Recipes() {
   return (
     <>
       <ScrollScreen refreshing={q.isRefetching} onRefresh={() => q.refetch()}>
-        <NutritionTabs current="recipes" />
+        <BandSlot route="recipes"><NutritionTabs current="recipes" /></BandSlot>
         {error ? <AppText color="danger" style={{ fontWeight: '600' }}>{error}</AppText> : null}
         {scan.status ? <AppText variant="small" color="muted">{scan.status}</AppText> : null}
 

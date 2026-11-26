@@ -1,3 +1,4 @@
+import { BandSlot } from '@/components/band';
 import { useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
@@ -88,7 +89,7 @@ export default function MealPlan() {
   return (
     <>
       <ScrollScreen refreshing={planQ.isRefetching} onRefresh={() => planQ.refetch()}>
-        <NutritionTabs current="meal-plan" />
+        <BandSlot route="meal-plan"><NutritionTabs current="meal-plan" /></BandSlot>
         <TotalsCard entries={entries} target={target} title="Your typical day" note="vs your daily target" />
         {error ? <AppText color="danger" style={{ fontWeight: '600' }}>{error}</AppText> : null}
         {note ? <AppText color={noteIsError ? 'danger' : 'success'} style={{ fontWeight: '600' }}>{note}</AppText> : null}

@@ -1,3 +1,4 @@
+import { BandSlot } from '@/components/band';
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
@@ -140,9 +141,11 @@ function CheckinContent() {
   return (
     // Swiping sideways goes to the day before or after on the strip, as tapping it would.
     <ScrollScreen refreshing={refreshing} onRefresh={refresh} swipe={stripSwipe(checkinStripDays(todayIso, BROWSE_DAYS), focused, pickDay)}>
-      <CheckinTabs current="checkin" />
       {/* The day strip replaced the week arrows and the day chips (item 8): 30 days back in whole weeks, up to this Sunday. */}
-      <CheckinDayStrip today={todayIso} selected={focused} weekLogs={logs} trackers={trackers} onSelect={pickDay} />
+      <BandSlot route="checkin">
+        <CheckinTabs current="checkin" />
+        <CheckinDayStrip today={todayIso} selected={focused} weekLogs={logs} trackers={trackers} onSelect={pickDay} />
+      </BandSlot>
       {weekReview ? (
         <View style={{ alignSelf: 'stretch', borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8, backgroundColor: 'rgba(16,185,129,0.15)' }}>
           <AppText variant="small" color="success" style={{ fontWeight: '700', textAlign: 'center' }}>{reviewedByLine(weekReview)}</AppText>

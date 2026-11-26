@@ -1,3 +1,4 @@
+import { BandSlot } from '@/components/band';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
@@ -55,7 +56,7 @@ export default function Activity() {
 
   return (
     <ScrollScreen>
-      <TrainingTabs current="activity" />
+      <BandSlot route="activity"><TrainingTabs current="activity" /></BandSlot>
       <View style={{ borderWidth: 1, borderColor: t.accentBorder, backgroundColor: t.accentSoft, borderRadius: radius.lg, padding: spacing.md, gap: spacing.md }}>
         <View style={{ gap: 4 }}>
           <AppText style={{ fontWeight: '800', fontSize: 17 }}>Can&apos;t get your steps in?</AppText>

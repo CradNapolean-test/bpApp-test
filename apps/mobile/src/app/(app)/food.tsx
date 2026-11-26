@@ -1,3 +1,4 @@
+import { BandSlot } from '@/components/band';
 import { useState } from 'react';
 import { ActivityIndicator } from 'react-native';
 
@@ -137,6 +138,7 @@ function FullDiary({ profile, today }: { profile: ClientProfileRow | null; today
   return (
     <>
       <ScrollScreen refreshing={diaryQ.isRefetching} onRefresh={() => diaryQ.refetch()} swipe={stripSwipe(foodStripDays(today, BROWSE_DAYS, FOOD_AHEAD_DAYS), date, pickDay)}>
+        <BandSlot route="food">
         <NutritionTabs current="food" />
         <FoodDayStrip
           profile={profile}
@@ -146,6 +148,7 @@ function FullDiary({ profile, today }: { profile: ClientProfileRow | null; today
           liveTarget={target?.calories ?? null}
           onSelect={pickDay}
         />
+        </BandSlot>
         <TotalsCard entries={entries} target={target} held={targetsHeldBack(profile, false)} title={date === today ? "Today's targets" : 'Targets'} note={shortDate(date)} />
         <HighDayRow profile={profile} today={today} date={date} />
         <MyTargetsRow profile={profile} today={today} />

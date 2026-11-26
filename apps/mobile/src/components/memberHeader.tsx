@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Image, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { OnBandContext } from '@/components/band';
 import { Icon } from '@/components/icons';
 import { Pressable } from '@/components/press';
 import { SyncStrip } from '@/components/sync';
@@ -44,6 +45,7 @@ export function MemberHeaderBand({
   large = false,
   showMessages = true,
   showBell = true,
+  onBack,
   children,
 }: {
   eyebrow?: string;
@@ -53,6 +55,8 @@ export function MemberHeaderBand({
   large?: boolean;
   showMessages?: boolean;
   showBell?: boolean;
+  // A screen opened from a tab: a round back button to the left of the title.
+  onBack?: () => void;
   children?: ReactNode;
 }) {
   const router = useRouter();
@@ -64,6 +68,13 @@ export function MemberHeaderBand({
     <View style={{ backgroundColor: INK, borderBottomLeftRadius: 28, borderBottomRightRadius: 28 }}>
       <View style={{ width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center', paddingTop: insets.top + 12, paddingHorizontal: 20, paddingBottom: 20, gap: 16 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          {onBack ? (
+            <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back" hitSlop={4}>
+              <View style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)' }}>
+                <Icon name="arrowLeft" size={20} color="#f4f4f5" />
+              </View>
+            </Pressable>
+          ) : null}
           <View style={{ flex: 1, minWidth: 0 }}>
             {eyebrow ? <AppText style={{ color: '#a1a1aa', fontSize: 13 }} numberOfLines={1}>{eyebrow}</AppText> : null}
             <AppText maxFontSizeMultiplier={1.3} style={{ color: '#f4f4f5', fontSize: large ? 28 : 24, fontWeight: '800', lineHeight: large ? 34 : 30 }} numberOfLines={1} accessibilityRole="header">{title}</AppText>
@@ -74,7 +85,7 @@ export function MemberHeaderBand({
             {showBell ? <RoundButton icon="bell" label={unreadNotes > 0 ? `Notifications, ${unreadNotes} new` : 'Notifications'} dot={unreadNotes > 0} onPress={() => router.navigate('/notifications')} /> : null}
           </View>
         </View>
-        {children}
+        {children ? <OnBandContext.Provider value>{children}</OnBandContext.Provider> : null}
       </View>
       <SyncStrip />
     </View>

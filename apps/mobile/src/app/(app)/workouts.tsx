@@ -1,3 +1,4 @@
+import { BandSlot } from '@/components/band';
 import { useState } from 'react';
 import { View } from 'react-native';
 
@@ -48,7 +49,7 @@ export default function Workouts() {
   if (!current) {
     return (
       <ScrollScreen>
-        <TrainingTabs current="workouts" />
+        <BandSlot route="workouts"><TrainingTabs current="workouts" /></BandSlot>
         <AppText variant="heading">{o.upcoming.length ? 'Your next programme is on its way' : 'No workout programme yet'}</AppText>
         <AppText color="muted">
           {o.upcoming.length ? `${o.upcoming[0].name} starts ${prettyDate(o.upcoming[0].start_date ?? todayIso)}.` : "Your coach hasn't built your programme yet. It will show up here once they do."}
@@ -97,7 +98,7 @@ export default function Workouts() {
   return (
     <>
       <ScrollScreen refreshing={overviewQ.isRefetching} onRefresh={() => overviewQ.refetch()}>
-        <TrainingTabs current="workouts" />
+        <BandSlot route="workouts"><TrainingTabs current="workouts" /></BandSlot>
         <View style={{ gap: 2 }}>
           <AppText variant="title">{current.name}</AppText>
           <AppText color="muted">

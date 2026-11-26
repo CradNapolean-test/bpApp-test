@@ -1,3 +1,4 @@
+import { BandSlot } from '@/components/band';
 import { ActivityIndicator, View } from 'react-native';
 
 import { CompletedFormCard, FormToFillCard, FormsEmpty } from '@/components/forms';
@@ -33,7 +34,7 @@ export default function Forms() {
   const completed = q.data.filter((a) => a.completed_at);
   return (
     <ScrollScreen refreshing={q.isRefetching} onRefresh={() => q.refetch()}>
-      <CheckinTabs current="forms" />
+      <BandSlot route="forms"><CheckinTabs current="forms" /></BandSlot>
       {pending.length > 0 ? (
         <View>
           <SectionLabel>To fill out</SectionLabel>

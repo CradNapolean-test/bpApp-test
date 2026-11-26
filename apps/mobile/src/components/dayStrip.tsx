@@ -1,3 +1,4 @@
+import { useOnBand } from '@/components/band';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { ScrollView, Text, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
@@ -65,6 +66,7 @@ export function DayStrip({
   caption: string;
   onSelect: (iso: string) => void;
 }) {
+  const onBand = useOnBand();
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const offset = useRef(0);
   const [width, setWidth] = useState(0);
@@ -87,7 +89,7 @@ export function DayStrip({
   }, [width, index, days.length]);
 
   return (
-    <View style={{ backgroundColor: INK, borderRadius: 20, paddingVertical: PAD, gap: 8 }}>
+    <View style={onBand ? { gap: 8 } : { backgroundColor: INK, borderRadius: 20, paddingVertical: PAD, gap: 8 }}>
       <ScrollView
         ref={scroller}
         horizontal

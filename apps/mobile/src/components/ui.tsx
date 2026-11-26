@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 
+import { useOnBand } from '@/components/band';
 import { DaySwipeArea, useDaySwipeGuard, type DaySwipe } from '@/components/daySwipe';
 import { Icon, type IconName } from '@/components/icons';
 import { Pressable as DimPressable } from '@/components/press';
@@ -152,6 +153,8 @@ export function Badge({ children, tone = 'accent' }: PropsWithChildren<{ tone?: 
 // with the accent, the rest outlined. Scrolls sideways when they do not all fit.
 export function PillTabs<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { value: T; label: string }[] }) {
   const t = useTheme();
+  // In the black band: the lit pill is near-white, the others a faint tile (web).
+  const onBand = useOnBand();
   // On a day's screen, a sideways drag on the pills scrolls them and never changes the day.
   const swipeGuard = useDaySwipeGuard();
   return (
@@ -164,8 +167,8 @@ export function PillTabs<T extends string>({ value, onChange, options }: { value
             onPress={() => !on && onChange(o.value)}
             accessibilityRole="button"
             accessibilityState={{ selected: on }}
-            style={{ borderRadius: 999, minHeight: 44, justifyContent: 'center', paddingHorizontal: 16, backgroundColor: on ? t.action : t.card, borderWidth: on ? 0 : 1, borderColor: t.border }}>
-            <AppText variant="small" maxFontSizeMultiplier={1.3} style={{ fontWeight: '700', color: on ? t.actionForeground : t.foreground }}>{o.label}</AppText>
+            style={{ borderRadius: 999, minHeight: 44, justifyContent: 'center', paddingHorizontal: 16, backgroundColor: onBand ? (on ? '#f4f4f5' : 'rgba(255,255,255,0.1)') : on ? t.action : t.card, borderWidth: on || onBand ? 0 : 1, borderColor: t.border }}>
+            <AppText variant="small" maxFontSizeMultiplier={1.3} style={{ fontWeight: '700', color: onBand ? (on ? '#1d1d1b' : '#f4f4f5') : on ? t.actionForeground : t.foreground }}>{o.label}</AppText>
           </DimPressable>
         );
       })}
