@@ -1,4 +1,5 @@
 import { BandSlot } from '@/components/band';
+import { SectionHead } from '@/components/coachHub';
 import { useState } from 'react';
 import { ActivityIndicator } from 'react-native';
 
@@ -19,7 +20,7 @@ import { AddFoodSheet, CoachFeedbackCard, CompleteScanSheet, DiarySection, EditE
 import { ManualDiaryScreen } from '@/components/manualMacros';
 import { NutritionTabs } from '@/components/pagetabs';
 import { PhotoDiaryScreen } from '@/components/photoDiary';
-import { AppText, Button, Card, ConfirmSheet, Screen, ScrollScreen } from '@/components/ui';
+import { AppText, Button, ConfirmSheet, Screen, ScrollScreen } from '@/components/ui';
 import { useBarcodeFlow } from '@/lib/barcodeFlow';
 import { useFoodTarget } from '@/lib/foodTarget';
 import { useRecipes } from '@/lib/recipes';
@@ -149,7 +150,7 @@ function FullDiary({ profile, today }: { profile: ClientProfileRow | null; today
           onSelect={pickDay}
         />
         </BandSlot>
-        <TotalsCard entries={entries} target={target} held={targetsHeldBack(profile, false)} title={date === today ? "Today's targets" : 'Targets'} note={shortDate(date)} />
+        <TotalsCard entries={entries} target={target} held={targetsHeldBack(profile, false)} title={date === today ? 'Today' : shortDate(date)} />
         <HighDayRow profile={profile} today={today} date={date} />
         <MyTargetsRow profile={profile} today={today} />
         <CoachFeedbackCard items={feedbackQ.data ?? []} />
@@ -158,12 +159,14 @@ function FullDiary({ profile, today }: { profile: ClientProfileRow | null; today
         {scan.status ? <AppText variant="small" color="muted">{scan.status}</AppText> : null}
         {note ? <AppText variant="small" color="muted">{note}</AppText> : null}
         {diaryQ.isError ? <AppText color="danger">Could not load this day: {diaryQ.error.message}</AppText> : null}
-        {dayEmpty ? (
-          <Card style={{ gap: spacing.sm }}>
-            <AppText color="muted">{locked ? 'Nothing logged this day.' : 'Nothing logged for this day yet.'}</AppText>
-            {locked ? null : <Button title="Copy from the day before" variant="secondary" loading={copy.isPending} onPress={copyYesterday} />}
-          </Card>
-        ) : null}
+        <SectionHead
+          title="Meals"
+          right={locked || !dayEmpty ? undefined : (
+            <AppText onPress={copyYesterday} accessibilityRole="button" accessibilityState={{ disabled: copy.isPending }} style={{ fontSize: 13, fontWeight: '700', color: t.accentStrong, minHeight: 36, textAlignVertical: 'center' }}>
+              {copy.isPending ? 'Copying…' : 'Copy yesterday'}
+            </AppText>
+          )}
+        />
         {sections.map((s) => (
           <DiarySection
             key={s.id}

@@ -16,6 +16,7 @@ import { perServing, scaleIngredients, validatePortions } from '@ballistic/share
 import { EMPTY_OWN_FOOD, OWN_FOOD_NAME_MAX, isOwnFood, readOwnFood, type OwnFoodRow, type OwnFoodText } from '@ballistic/shared/utils/ownFoods';
 import { quickAddText, readQuickAdd, type QuickAddText } from '@ballistic/shared/utils/quickAdd';
 
+import { CalorieRing, MacroBar, SectionHead } from '@/components/coachHub';
 import { Pressable } from '@/components/press';
 import { Icon } from '@/components/icons';
 import { ProgressRing } from '@/components/ProgressRing';
@@ -117,17 +118,38 @@ export function TargetRings({ totals, target }: { totals: Macros; target: DayTar
 // The day's calories and macros against the target, as the web's "Today's targets" card. Give it the entries to add up, or the
 // totals themselves (manual macro entry). `note` is the small grey text at the right of the title (the date).
 export function TotalsCard({ entries, totals: given, target, held = false, title = "Today's targets", note }: { entries?: (FoodDiaryEntryRow | MealPlanEntryRow)[]; totals?: Macros; target: DayTarget | null; held?: boolean; title?: string; note?: string }) {
+  const t = useTheme();
   const totals = given ?? totalMacros(entries ?? []);
+  const left = target ? Math.round(target.calories - totals.calories) : 0;
+  const over = left < 0;
   return (
-    <Card style={{ gap: spacing.md }}>
-      <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: spacing.sm }}>
-        <AppText style={{ fontWeight: '800' }}>{title}</AppText>
-        {note ? <AppText variant="small" color="muted">{note}</AppText> : null}
-      </View>
-      <TargetRings totals={totals} target={target} />
-      {!target && held ? <AppText variant="small" color="muted">{PLAN_BEING_SET_UP}. Your targets appear once they have been checked.</AppText> : null}
-      {!target && !held ? <AppText variant="small" color="muted">{NO_TARGETS_YET}</AppText> : null}
-    </Card>
+    <View style={{ gap: 10 }}>
+      <SectionHead title={title} right={note ? <AppText style={{ fontSize: 13, fontWeight: '600', color: t.muted }}>{note}</AppText> : undefined} />
+      <Card style={{ gap: 14 }}>
+        {target ? (
+          <>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+              <CalorieRing pct={totals.calories / target.calories} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <AppText style={{ fontSize: 15, fontWeight: '700', color: over ? t.warning : t.foreground }}>
+                  <AppText style={{ fontSize: 28, fontWeight: '900', color: over ? t.warning : t.foreground }}>{Math.abs(left).toLocaleString('en-GB')}</AppText> kcal {over ? 'over' : 'left'}
+                </AppText>
+                <AppText style={{ fontSize: 13, color: t.muted }}>{Math.round(totals.calories).toLocaleString('en-GB')} of {Math.round(target.calories).toLocaleString('en-GB')} eaten</AppText>
+              </View>
+            </View>
+            <View style={{ flexDirection: 'row', gap: 12 }}>
+              <MacroBar label="Protein" value={totals.protein} target={target.protein} />
+              <MacroBar label="Carbs" value={totals.carbs} target={target.carbs} />
+              <MacroBar label="Fat" value={totals.fat} target={target.fat} />
+            </View>
+          </>
+        ) : held ? (
+          <AppText variant="small" color="muted">{PLAN_BEING_SET_UP}. Your targets appear once they have been checked.</AppText>
+        ) : (
+          <AppText variant="small" color="muted">{NO_TARGETS_YET}</AppText>
+        )}
+      </Card>
+    </View>
   );
 }
 
@@ -215,20 +237,34 @@ export function DiarySection({
   // A day more than two weeks old (canEditFoodDay): its food is shown, but nothing can be added, changed or removed, as on the web.
   locked?: boolean;
 }) {
+  const t = useTheme();
   const sectionKcal = Math.round(entries.reduce((s, e) => s + entryMacros(e).calories, 0));
   const edit = locked ? undefined : onEdit;
   return (
-    <Card style={{ gap: spacing.sm }}>
-      {/* The meal's calories sit right beside its name, as on the web. */}
-      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
-        <AppText variant="heading" style={{ flexShrink: 1 }}>{label}</AppText>
-        <AppText variant="small" color="muted">{sectionKcal} kcal</AppText>
+    <Card style={{ gap: spacing.sm, padding: 0, paddingBottom: spacing.sm }}>
+      {/* The meal's calories sit right beside its name, with scan and add at the right, as on the web. */}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: spacing.md, paddingTop: 12, paddingBottom: 4 }}>
+        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'baseline', gap: 8, minWidth: 0 }}>
+          <AppText style={{ fontSize: 16, fontWeight: '800', flexShrink: 1 }} numberOfLines={1}>{label}</AppText>
+          <AppText variant="small" color="muted">{sectionKcal} kcal</AppText>
+        </View>
+        {locked ? null : (
+          <>
+            <Pressable onPress={onScan} accessibilityRole="button" accessibilityLabel={`Scan a barcode into ${label}`} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+              <Icon name="barcode" size={18} color={t.chromeIcon} />
+            </Pressable>
+            <Pressable onPress={onAdd} accessibilityRole="button" accessibilityLabel={`Add food to ${label}`} style={{ width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: t.accentSoft }}>
+              <Icon name="plus" size={20} color={t.accentStrong} />
+            </Pressable>
+          </>
+        )}
       </View>
+      <View style={{ paddingHorizontal: spacing.md, gap: spacing.sm }}>
       {entries.length === 0 ? <AppText variant="small" color="muted">Nothing logged yet.</AppText> : null}
       {diaryLines(entries).map((line) =>
         line.kind === 'entry' ? <EntryLine key={line.entry.id} entry={line.entry} onEdit={edit} /> : <RecipeLineView key={line.id} line={line} onEdit={edit} onRemove={locked ? undefined : onRemoveRecipe} />,
       )}
-      {locked ? null : <AddFoodButtons onAdd={onAdd} onScan={onScan} scanLabel={`Scan a barcode into ${label}`} />}
+      </View>
     </Card>
   );
 }
