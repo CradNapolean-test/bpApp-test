@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import type { FormAssignmentWithDetails, FormQuestionRow } from '@ballistic/shared/data/types';
+import { SCALE_MAX, SCALE_MIN, SCALE_POINTS, scaleValue, yesNoValue } from '@ballistic/shared/utils/formAnswers';
 import { answerText, cleanNumberInput, estimatedMinutes, MAX_LONG_ANSWER, MAX_SHORT_ANSWER, type FormAnswer } from '@ballistic/shared/utils/forms';
 import { reviewedByLine, type ReviewMark } from '@ballistic/shared/utils/checkinReviews';
 
@@ -58,7 +59,7 @@ export function CompletedFormCard({ assignment, review = null }: { assignment: F
           {assignment.template.questions.map((q) => (
             <View key={q.id} style={{ gap: 2 }}>
               <AppText variant="small" color="muted">{q.question_text}</AppText>
-              <AppText style={{ fontWeight: '600' }}>{answerText(assignment.responses.find((r) => r.question_id === q.id)?.answer)}</AppText>
+              <AppText style={{ fontWeight: '600' }}>{answerText(assignment.responses.find((r) => r.question_id === q.id)?.answer, q.question_type)}</AppText>
             </View>
           ))}
         </View>
@@ -118,6 +119,50 @@ export function QuestionCard({
         <View style={{ gap: 8 }}>
           {options.map((opt) => <ChoiceRow key={opt} title={opt} selected={Array.isArray(value) && value.includes(opt)} onPress={() => onToggle(opt)} />)}
           <AppText variant="small" color="muted">Pick as many as apply.</AppText>
+        </View>
+      ) : null}
+
+      {/* Yes / no and a 1-10 scale (LB22, as the web): held as text like every other answer ('yes' / 'no', '1' to '10') so a draft reads
+          back, and sent as true / false or the whole number (shared forms.ts). Tapping the one picked again clears it. */}
+      {question.question_type === 'yes_no' ? (
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          {(['yes', 'no'] as const).map((v) => {
+            const on = yesNoValue(value) === (v === 'yes');
+            return (
+              <View key={v} style={{ flex: 1 }}>
+                <ChoiceRow title={v === 'yes' ? 'Yes' : 'No'} selected={on} onPress={() => onText(on ? '' : v)} />
+              </View>
+            );
+          })}
+        </View>
+      ) : null}
+      {question.question_type === 'scale' ? (
+        <View style={{ gap: 8 }}>
+          {[SCALE_POINTS.slice(0, 5), SCALE_POINTS.slice(5)].map((row, r) => (
+            <View key={r} style={{ flexDirection: 'row', gap: 8 }}>
+              {row.map((n) => {
+                const on = scaleValue(value) === n;
+                return (
+                  <Pressable
+                    key={n}
+                    onPress={() => onText(on ? '' : String(n))}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${n} out of ${SCALE_MAX}`}
+                    accessibilityState={{ selected: on }}
+                    aria-pressed={on}
+                    style={{ flex: 1, height: 44, borderRadius: 12, borderWidth: 1, borderColor: on ? t.action : t.border, backgroundColor: on ? t.action : t.card, alignItems: 'center', justifyContent: 'center' }}>
+                    <AppText style={{ fontWeight: '800', color: on ? t.actionForeground : t.foreground }}>{n}</AppText>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ))}
+          {options[0] || options[1] ? (
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingHorizontal: 4 }}>
+              <AppText variant="small" color="muted" style={{ flexShrink: 1 }}>{options[0] ? `${SCALE_MIN} = ${options[0]}` : ''}</AppText>
+              <AppText variant="small" color="muted" style={{ flexShrink: 1, textAlign: 'right' }}>{options[1] ? `${SCALE_MAX} = ${options[1]}` : ''}</AppText>
+            </View>
+          ) : null}
         </View>
       ) : null}
 

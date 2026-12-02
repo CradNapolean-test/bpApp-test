@@ -1,5 +1,5 @@
 import type { FormQuestionRow } from '../data/types';
-import { answerProblems, parseNumberAnswer } from './formAnswers';
+import { answerProblems, formAnswerText, newTypePayload, parseNumberAnswer } from './formAnswers';
 
 // Filling in a coach's form (member side). Pure rules shared by the phone app and anything else that needs them; the
 // screen only draws the questions. Same behaviour as the web FormsTab.
@@ -21,7 +21,11 @@ export function cleanNumberInput(text: string): string {
 }
 
 // What is stored for one answer: text as given, a number for a number question, the list for multi-choice, null when blank.
+// Yes / no is sent as true or false and a 1-10 scale as its whole number (LB22, as the web's FormsTab and submit_form_response in
+// migration 0179); an answer that is neither (an old or odd draft) is null, so it is left out like an unanswered question.
 export function toPayload(q: Pick<FormQuestionRow, 'question_type'>, a: FormAnswer | undefined): unknown {
+  const newType = newTypePayload(q.question_type, a);
+  if (newType !== undefined) return newType;
   if (q.question_type === 'multi_choice') return Array.isArray(a) ? a : [];
   if (!isAnswered(a)) return null;
   const text = String(a).trim();
@@ -32,10 +36,13 @@ export function toPayload(q: Pick<FormQuestionRow, 'question_type'>, a: FormAnsw
   return text;
 }
 
-// A number question counts as answered only when what was typed is a real number: "-" or "1.2.3" is not an answer (FM2).
+// A number question counts as answered only when what was typed is a real number: "-" or "1.2.3" is not an answer (FM2). A yes / no or
+// 1-10 answer counts only when it is one (LB22).
 export function answeredCount(questions: Pick<FormQuestionRow, 'id' | 'question_type'>[], answers: Record<string, FormAnswer>): number {
   return questions.filter((q) => {
     const a = answers[q.id];
+    const newType = newTypePayload(q.question_type, a);
+    if (newType !== undefined) return newType !== null;
     if (q.question_type === 'number') {
       const parsed = parseNumberAnswer(typeof a === 'string' ? a : '');
       return parsed.ok && parsed.value !== null;
@@ -57,10 +64,10 @@ export function buildSubmission(questions: FormQuestionRow[], answers: Record<st
   return { missing, invalid, payload };
 }
 
-// An answer as shown in a finished form.
-export function answerText(answer: unknown): string {
-  if (Array.isArray(answer)) return answer.length ? answer.join(', ') : '—';
-  return answer == null || answer === '' ? '—' : String(answer);
+// An answer as shown in a finished form: Yes / No and "7 out of 10" for those types (never "true" or a bare "7"), a list, the text, or a
+// dash. The question's type is needed for the first two; without it an answer reads as before.
+export function answerText(answer: unknown, questionType = ''): string {
+  return formAnswerText(questionType, answer);
 }
 
 // "6 questions · about 3 min", as on the web card.
