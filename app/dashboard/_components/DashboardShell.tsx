@@ -28,7 +28,7 @@ import { CoachSidebar } from '@/app/coach/_components/CoachSidebar';
 import { CoachBrand } from '@/app/coach/_components/CoachBrand';
 import { CoachMessagesButton } from '@/app/coach/_components/CoachMessagesButton';
 import { useReadSinceDrawn } from '@/app/coach/_components/CoachUnreadContext';
-import { CoachMemberBottomNav, CoachMemberGroupTabs, CoachMemberTabs, activeCoachGroup, coachGroups } from './CoachMemberNav';
+import { CoachMemberBottomNav, CoachMemberGroupTabs, CoachMemberTabs, activeCoachGroup, coachGroups, coachPageOrder, findCoachTab } from './CoachMemberNav';
 import type { CoachTab } from './CoachMemberNav';
 import { ClientBottomTabBar } from './ClientBottomTabBar';
 import type { ClientTab } from './ClientBottomTabBar';
@@ -398,8 +398,9 @@ export function DashboardShell({
   }, [viewingMessages]);
 
   // A tab / top-level switch: starts a fresh trail.
-  // The coach's chat with this member slides over from the right, like the Messages drawer in the header.
-  // It stays mounted once opened, so a half-typed message is still there when it is closed and reopened or
+  // The coach's chat with this member slides over from the right, like the Messages drawer in the header. On a laptop (1280px and wider)
+  // it sits beside the page instead, with no dark overlay, and the page narrows to make room, so their weight, goal and check-ins stay in
+  // sight while the coach writes (MS11). On a phone or tablet it covers the page as before. It stays mounted once opened, so a half-typed message is still there when it is closed and reopened or
   // the coach moves between sections.
   const [chatOpen, setChatOpen] = useState(false);
   const [chatMounted, setChatMounted] = useState(false);
@@ -409,7 +410,8 @@ export function DashboardShell({
   }
   useEffect(() => {
     if (!chatOpen) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setChatOpen(false);
+    // Not when something else already used the Escape (a menu on the page beside the chat closing, MS11).
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !e.defaultPrevented && setChatOpen(false);
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [chatOpen]);
@@ -565,7 +567,7 @@ export function DashboardShell({
   const coachNavGroups = isCoachView ? coachGroups(disabledScreenSet, nutritionMode) : [];
   const activeGroup = isCoachView ? activeCoachGroup(coachNavGroups, category, effectiveScreen) : undefined;
   function selectCoachTab(t: CoachTab) {
-    const order = coachNavGroups.flatMap((g) => g.tabs);
+    const order = coachPageOrder(coachNavGroups);
     const at = (c: Category, s: Screen) => order.findIndex((x) => x.category === c && x.screen === s);
     const from = at(category, effectiveScreen);
     const to = at(t.category, t.screen);
@@ -726,7 +728,7 @@ export function DashboardShell({
     ) : null;
 
   // The coach's own name for the page they are on ("Overview", "Step swaps"), for the screen reader's page title.
-  const coachTabLabel = activeGroup?.tabs.find((t) => t.category === category && t.screen === effectiveScreen)?.label;
+  const coachTabLabel = activeGroup ? findCoachTab(activeGroup.tabs, category, effectiveScreen)?.page.label : undefined;
 
   const coachSummary = isCoachView && (
     <>
@@ -823,6 +825,8 @@ export function DashboardShell({
 
   return (
     <ClientOnly fallback={<PageSkeleton />}>
+    {/* Room for the chat beside the page on a laptop (MS11). */}
+    <div className={isCoachView && chatMounted && chatOpen ? 'xl:pr-96' : undefined}>
     <AppShell
       // The coach's view names the member once, in the card (CV11); the header row (tablet only) carries the brand, as on every coach page.
       title={isCoachView ? <CoachBrand /> : clientLabel}
@@ -898,7 +902,7 @@ export function DashboardShell({
       }
     >
       {subScreenHeader}
-      {showCoaching && isCoachView && activeGroup && activeGroup.tabs.length > 1 && (
+      {showCoaching && isCoachView && activeGroup && (activeGroup.tabs.length > 1 || activeGroup.tabs.some((t) => t.inner)) && (
         <CoachMemberTabs tabs={activeGroup.tabs} category={category} screen={effectiveScreen} onSelect={selectCoachTab} />
       )}
       {/* The member's nutrition plan and targets, at the top of the coach's view of their Nutrition (CL8). Drawn here, once for the whole
@@ -1007,6 +1011,7 @@ export function DashboardShell({
               initialProfile={profile}
               readOnly={isCoachView && !isOwnClient}
               isCoachView={isCoachView}
+              notesGoals={isCoachView ? journalEntries.filter((e) => e.kind === 'goal') : undefined}
               screenToggles={
                 isCoachView
                   ? { disabledScreens, disabledMetrics, planIncludedScreens: membership?.package?.included_screens ?? null, planName: membership?.package?.name ?? null }
@@ -1242,9 +1247,12 @@ export function DashboardShell({
       {!isCoachView && <PushPrompt clientId={clientId} />}
       {!isCoachView && <OfflineSnapshot name={clientLabel} profile={profile} programWeek={programWeek} programs={programs} weekLogs={weekLogs} />}
       {isCoachView && chatMounted && (
-        <div className={chatOpen ? 'fixed inset-0 z-50' : 'hidden'}>
-          <div className="absolute inset-0 bg-black/40" onClick={() => setChatOpen(false)} />
-          <aside className="absolute inset-y-0 right-0 flex w-full max-w-sm flex-col border-l border-black/10 bg-[var(--background)] p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-[max(0.75rem,env(safe-area-inset-top))] shadow-xl dark:border-white/10">
+        <div className={chatOpen ? 'fixed inset-0 z-50 xl:left-auto xl:z-40 xl:w-96' : 'hidden'}>
+          <div className="absolute inset-0 bg-black/40 xl:hidden" onClick={() => setChatOpen(false)} />
+          <aside
+            aria-label={`Chat with ${otherPartyName}`}
+            className="absolute inset-y-0 right-0 flex w-full max-w-sm flex-col border-l border-black/10 bg-[var(--background)] p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-[max(0.75rem,env(safe-area-inset-top))] shadow-xl xl:max-w-none xl:shadow-none dark:border-white/10"
+          >
             {isOwnClient ? (
               <ChatTab
                 fill
@@ -1265,6 +1273,7 @@ export function DashboardShell({
         </div>
       )}
     </AppShell>
+    </div>
     </ClientOnly>
   );
 }

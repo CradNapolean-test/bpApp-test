@@ -5,7 +5,8 @@ import type { ReactNode } from 'react';
 import AnimatedContent from '@/app/_components/motion/AnimatedContent';
 import { useGrowIn } from '@/app/_components/motion/useGrowIn';
 import Link from 'next/link';
-import { Ban, CalendarDays, Check, Dumbbell, RotateCcw, UserPlus, UserX, X } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { Ban, CalendarDays, Check, Dumbbell, MessageSquare, RotateCcw, UserPlus, UserX, X } from 'lucide-react';
 import { Avatar } from '@/app/_components/Avatar';
 import { BottomSheet } from '@/app/_components/BottomSheet';
 import { EmptyState } from '@/app/_components/EmptyState';
@@ -19,6 +20,10 @@ import { bookClassForClient, cancelClassOccurrence, getRoster, grantCreditsAndBo
 import { DEFAULT_TIMEZONE, formatClassTime, todayIsoInTz, WEEKDAY_SHORT } from '@/lib/utils/dates';
 import { nowLocalMs } from '@/lib/utils/cancelDeadline';
 import { startMs } from '@/lib/utils/booking';
+import { ordinal } from '@/lib/utils/bookingWords';
+import { messageEveryoneBooked } from '@/lib/data/sessionMessage';
+import { SESSION_MESSAGE_MAX, bookedRecipients, canMessageSession, membersWord, sessionMessageConfirm, sessionMessageProblem } from '@/lib/sessionMessage';
+import { rememberCount, sessionKey, unmarkedInRoster, withMarkedCounts, type MarkedCounts } from '@/lib/sessionMarking';
 import type { AttendanceStatus, RosterEntry, ScheduleOccurrence } from '@/lib/data/types';
 import type { CoachClientRow } from '@/lib/data/coach';
 
@@ -28,7 +33,7 @@ import type { CoachClientRow } from '@/lib/data/coach';
 // open Run this class, the door screen, for marking and walk-ins (D18).
 
 const statusOf = (e: RosterEntry): AttendanceStatus => (e.attended ? 'attended' : e.noShow ? 'no_show' : 'unmarked');
-const occKey = (o: ScheduleOccurrence) => `${o.classId}|${o.date}`;
+const occKey = (o: ScheduleOccurrence) => sessionKey(o);
 const parseDay = (iso: string) => new Date(`${iso}T00:00:00Z`);
 
 function longDay(iso: string): string {
@@ -38,7 +43,7 @@ function longDay(iso: string): string {
 const monthShort = (iso: string) => parseDay(iso).toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' });
 
 export function SessionsView({
-  occurrences,
+  occurrences: pageOccurrences,
   clients,
   timezone,
   initialTarget = null,
@@ -59,9 +64,51 @@ export function SessionsView({
   const { run: runRemove, busy: removing } = useAction();
   const [removeEntry, setRemoveEntry] = useState<RosterEntry | null>(null);
   const { run: runBook, busy: booking } = useAction();
+  // "Message everyone booked" (BK16): the sheet to write it in, then a confirm that says how many it goes to.
+  const { run: runMessage, busy: messaging } = useAction();
+  const [messageOpen, setMessageOpen] = useState(false);
+  const [messageText, setMessageText] = useState('');
+  const [openKey, setOpenKey] = useState<string | null>(initialTarget ? `${initialTarget.classId}|${initialTarget.date}` : null);
+  const [roster, setRoster] = useState<RosterEntry[] | null>(null);
+  // Once a session has started it can't be cancelled: that would refund everyone, including the people who came (BK27; the database
+  // refuses it too, migration 0158). Compared at the gym's wall clock.
+  const hasStarted = (o: ScheduleOccurrence) => startMs(o.date, o.startTime) <= nowLocalMs(timezone ?? DEFAULT_TIMEZONE);
+
+  // The banner, the "to mark" badges and the strip's dots follow what is marked here at once (BK20): the open session's count comes
+  // from its roster, and each session's count is remembered when it closes, until the page's own numbers are read again.
+  const [markedCounts, setMarkedCounts] = useState<MarkedCounts | null>(null);
+  const pageOpen = pageOccurrences.find((o) => occKey(o) === openKey) ?? null;
+  const liveCount = pageOpen && roster && hasStarted(pageOpen) ? { key: occKey(pageOpen), count: unmarkedInRoster(roster) } : null;
+  const occurrences = withMarkedCounts(pageOccurrences, markedCounts, liveCount);
+  // After a session in which something was marked closes, the page's own numbers are read again once every mark has saved, so they stay
+  // right after a tab switch too.
+  const router = useRouter();
+  const pendingMarks = useRef(0);
+  const markedHere = useRef(false);
+  const refreshWanted = useRef(false);
+  async function trackMark<T>(save: Promise<T>): Promise<T> {
+    pendingMarks.current += 1;
+    markedHere.current = true;
+    try {
+      return await save;
+    } finally {
+      pendingMarks.current -= 1;
+      if (pendingMarks.current === 0 && refreshWanted.current) {
+        refreshWanted.current = false;
+        router.refresh();
+      }
+    }
+  }
+  function rememberOpenCount() {
+    if (liveCount) setMarkedCounts((prev) => rememberCount(prev, pageOccurrences, liveCount.key, liveCount.count));
+    if (!markedHere.current) return;
+    markedHere.current = false;
+    if (pendingMarks.current > 0) refreshWanted.current = true;
+    else router.refresh();
+  }
 
   const todayIso = todayIsoInTz(timezone ?? DEFAULT_TIMEZONE);
-  const dates = useMemo(() => [...new Set(occurrences.map((o) => o.date))].sort(), [occurrences]);
+  const dates = useMemo(() => [...new Set(pageOccurrences.map((o) => o.date))].sort(), [pageOccurrences]);
   const [pickedDate, setPickedDate] = useState<string | null>(initialTarget?.date ?? initialDate ?? null);
   const defaultDate = dates.find((d) => d >= todayIso) ?? dates[dates.length - 1] ?? null;
   const selectedDate = pickedDate && dates.includes(pickedDate) ? pickedDate : defaultDate;
@@ -72,8 +119,6 @@ export function SessionsView({
     activeChip.current?.scrollIntoView({ inline: 'center', block: 'nearest' });
   }, [selectedDate]);
 
-  const [openKey, setOpenKey] = useState<string | null>(initialTarget ? `${initialTarget.classId}|${initialTarget.date}` : null);
-  const [roster, setRoster] = useState<RosterEntry[] | null>(null);
   const [loading, setLoading] = useState(!!initialTarget);
   const [adding, setAdding] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -96,6 +141,7 @@ export function SessionsView({
     .sort((a, b) => (a.date + (a.startTime ?? '')).localeCompare(b.date + (b.startTime ?? '')));
 
   async function openSession(occ: ScheduleOccurrence) {
+    rememberOpenCount();
     setOpenKey(occKey(occ));
     setRoster(null);
     setAdding(false);
@@ -120,8 +166,11 @@ export function SessionsView({
   }, []);
 
   function closeSheet() {
+    rememberOpenCount();
     setOpenKey(null);
     setRoster(null);
+    setMessageOpen(false);
+    setMessageText('');
   }
 
   // Tap a status to set it; tap it again to clear it back to unmarked.
@@ -134,7 +183,7 @@ export function SessionsView({
       toast.error(message);
     };
     try {
-      const result = await markAttendanceStatus(entry.bookingId, next);
+      const result = await trackMark(markAttendanceStatus(entry.bookingId, next));
       if (!result.ok) revert(result.error);
     } catch (err) {
       revert(err instanceof Error ? err.message : 'Could not update attendance');
@@ -146,7 +195,7 @@ export function SessionsView({
     const todo = (roster ?? []).filter((r) => r.status === 'booked' && statusOf(r) === 'unmarked');
     if (todo.length === 0) return;
     setRoster((prev) => prev && prev.map((r) => (todo.some((t) => t.bookingId === r.bookingId) ? { ...r, attended: true, noShow: false } : r)));
-    const results = await Promise.allSettled(todo.map((t) => markAttendanceStatus(t.bookingId, 'attended')));
+    const results = await trackMark(Promise.allSettled(todo.map((t) => markAttendanceStatus(t.bookingId, 'attended'))));
     const failed = results.filter((r) => r.status === 'rejected' || (r.status === 'fulfilled' && !r.value.ok)).length;
     if (failed > 0) {
       toast.error(`${failed} could not be marked`);
@@ -176,12 +225,41 @@ export function SessionsView({
     if (!removeEntry || !open) return;
     const entry = removeEntry;
     await runRemove(() => removeFromSession(entry.bookingId, refund), {
-      success: refund ? `${entry.clientName} removed and refunded` : `${entry.clientName} removed`,
+      success:
+        entry.status === 'waitlist'
+          ? `${entry.clientName} taken off the waitlist`
+          : refund
+            ? `${entry.clientName} removed and refunded`
+            : `${entry.clientName} removed`,
       onDone: async () => {
         setRemoveEntry(null);
         setRoster(await getRoster(open.classId, open.date));
       },
     });
+  }
+
+  async function sendToEveryoneBooked() {
+    if (!open || !roster) return;
+    const n = bookedRecipients(roster).length;
+    if (n === 0 || sessionMessageProblem(messageText)) return;
+    const words = sessionMessageConfirm(n, `${formatClassTime(open.startTime)} ${open.className} on ${longDay(open.date)}`);
+    if (!(await confirm({ title: words.title, body: words.body, confirmLabel: words.confirmLabel }))) return;
+    let sent = 0;
+    await runMessage(
+      async () => {
+        const result = await messageEveryoneBooked(open.classId, open.date, messageText);
+        if (result.ok) sent = result.sent;
+        return result;
+      },
+      {
+        refresh: false,
+        onDone: () => {
+          toast.success(sent === 0 ? 'Nobody is booked in now, so nothing was sent' : `Sent to ${membersWord(sent)}`);
+          setMessageOpen(false);
+          setMessageText('');
+        },
+      }
+    );
   }
 
   async function cancelOccurrence() {
@@ -223,9 +301,15 @@ export function SessionsView({
   // From the roster once it has loaded, so a place just filled from this pop-up counts.
   const bookedNow = roster ? active.filter((r) => r.status === 'booked').length : (open?.bookedCount ?? 0);
   const sessionFull = !!open && bookedNow >= open.capacity;
-  // Once a session has started it can't be cancelled: that would refund everyone, including the people who came (BK27; the database
-  // refuses it too, migration 0158). Compared at the gym's wall clock.
-  const hasStarted = (o: ScheduleOccurrence) => startMs(o.date, o.startTime) <= nowLocalMs(timezone ?? DEFAULT_TIMEZONE);
+  // The waitlist in the order people come off it (CS5): getRoster reads bookings oldest first, as promote_from_waitlist moves them in.
+  const queuePlace = new Map(active.filter((r) => r.status === 'waitlist').map((r, i) => [r.bookingId, i + 1]));
+  // Booked places first, then the waitlist in order.
+  const rosterRows = [...active.filter((r) => r.status !== 'waitlist'), ...active.filter((r) => r.status === 'waitlist')];
+  // Someone only on the waitlist never paid, so removing them offers no refund (BK18; coach_cancel_booking gives nothing back for one).
+  const removingWaitlist = removeEntry?.status === 'waitlist';
+  const removeCost = open?.creditCost ?? 1;
+  // A free session has nothing to give back either way.
+  const removingFree = !removingWaitlist && removeCost <= 0;
 
   return (
     <div className="space-y-4">
@@ -382,7 +466,11 @@ export function SessionsView({
       </section>
 
       {open && (
-        <BottomSheet title={`${formatClassTime(open.startTime)} · ${open.className}`} onClose={closeSheet}>
+        <BottomSheet title={`${formatClassTime(open.startTime)} · ${open.className}`} onClose={closeSheet} wide>
+          {/* On a laptop the session's details and actions sit on the left and the roster beside them (CS21); on a phone it is one column:
+              details, roster, then the actions. */}
+          <div className="lg:grid lg:grid-cols-[18rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:gap-x-6">
+          <div className="lg:col-start-1 lg:row-start-1">
           <p className="-mt-2 mb-3 text-xs text-zinc-500">
             {longDay(open.date)}
             {open.cancelled ? ' · Cancelled' : ` · ${open.bookedCount} of ${open.capacity} booked`}
@@ -407,7 +495,9 @@ export function SessionsView({
               <SessionCoachNote note={open.coachNote} />
             </div>
           )}
+          </div>
 
+          <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:border-l lg:border-black/[.06] lg:pl-6 lg:dark:border-white/10">
           {loading && <p className="py-6 text-center text-sm text-zinc-500">Loading roster…</p>}
 
           {!loading && roster && active.length === 0 && !open.cancelled && (
@@ -428,48 +518,54 @@ export function SessionsView({
                   <Check className="h-4 w-4" /> Mark everyone attended ({unmarkedBooked})
                 </button>
               )}
-              {active.map((entry) => {
+              {rosterRows.map((entry) => {
                 const st = statusOf(entry);
                 const waitlisted = entry.status === 'waitlist';
                 return (
                   <div key={entry.bookingId} className="rounded-xl border border-black/[.05] p-2.5 dark:border-white/10">
-                    <div className="flex items-center justify-between gap-2">
-                      <Link href={`/coach/clients/${entry.clientId}`} className="flex min-w-0 items-center gap-2.5">
-                        <Avatar name={entry.clientName} size="sm" />
-                        <span className="min-w-0">
-                          <span className="block truncate text-sm font-semibold text-black dark:text-zinc-50">{entry.clientName}</span>
-                          {waitlisted && <span className="block text-[11px] font-semibold text-warning">Waitlist</span>}
-                        </span>
-                      </Link>
+                    {/* The name row is only the member (CS21): Remove sits under it, quieter than Attended and No-show. */}
+                    <Link href={`/coach/clients/${entry.clientId}`} className="flex min-w-0 items-center gap-2.5">
+                      <Avatar name={entry.clientName} size="sm" />
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-semibold text-black dark:text-zinc-50">{entry.clientName}</span>
+                        {waitlisted && (
+                          <span className="block text-[11px] font-semibold text-warning">
+                            {queuePlace.has(entry.bookingId) ? `${ordinal(queuePlace.get(entry.bookingId)!)} on the waitlist` : 'Waitlist'}
+                          </span>
+                        )}
+                      </span>
+                    </Link>
+                    <RosterMarkers entry={entry} creditCost={open.creditCost} />
+                    <div className="mt-2 flex items-center gap-2">
+                      {!waitlisted && markHere && (
+                        <>
+                          <button
+                            type="button"
+                            aria-pressed={st === 'attended'}
+                            onClick={() => setStatus(entry, 'attended')}
+                            className={`flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl text-sm font-bold ${st === 'attended' ? 'bg-success text-white' : 'border border-black/15 bg-card text-black hover:bg-success/10 dark:border-white/20 dark:text-zinc-50'}`}
+                          >
+                            <Check className="h-4 w-4" /> Attended
+                          </button>
+                          <button
+                            type="button"
+                            aria-pressed={st === 'no_show'}
+                            onClick={() => setStatus(entry, 'no_show')}
+                            className={`flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl text-sm font-bold ${st === 'no_show' ? 'bg-danger text-white' : 'border border-black/15 bg-card text-black hover:bg-danger/10 dark:border-white/20 dark:text-zinc-50'}`}
+                          >
+                            <X className="h-4 w-4" /> No-show
+                          </button>
+                        </>
+                      )}
                       <button
                         type="button"
                         onClick={() => setRemoveEntry(entry)}
-                        className="shrink-0 rounded-full px-3 py-2 text-xs font-semibold text-zinc-500 hover:text-danger"
+                        aria-label={waitlisted ? `Take off the waitlist: ${entry.clientName}` : `Remove ${entry.clientName} from this session`}
+                        className="ml-auto h-11 shrink-0 rounded-lg px-2.5 text-xs font-semibold text-zinc-500 hover:bg-danger/10 hover:text-danger dark:text-zinc-400"
                       >
-                        Remove
+                        {waitlisted ? 'Take off the waitlist' : 'Remove'}
                       </button>
                     </div>
-                    <RosterMarkers entry={entry} creditCost={open.creditCost} />
-                    {!waitlisted && markHere && (
-                      <div className="mt-2 grid grid-cols-2 gap-2">
-                        <button
-                          type="button"
-                          aria-pressed={st === 'attended'}
-                          onClick={() => setStatus(entry, 'attended')}
-                          className={`flex items-center justify-center gap-1 rounded-full py-2 text-sm font-semibold ${st === 'attended' ? 'bg-success/15 text-success ring-1 ring-success/40' : 'bg-black/5 text-zinc-600 dark:bg-white/10 dark:text-zinc-300'}`}
-                        >
-                          <Check className="h-3.5 w-3.5" /> Attended
-                        </button>
-                        <button
-                          type="button"
-                          aria-pressed={st === 'no_show'}
-                          onClick={() => setStatus(entry, 'no_show')}
-                          className={`flex items-center justify-center gap-1 rounded-full py-2 text-sm font-semibold ${st === 'no_show' ? 'bg-danger/15 text-danger ring-1 ring-danger/40' : 'bg-black/5 text-zinc-600 dark:bg-white/10 dark:text-zinc-300'}`}
-                        >
-                          <X className="h-3.5 w-3.5" /> No-show
-                        </button>
-                      </div>
-                    )}
                   </div>
                 );
               })}
@@ -494,6 +590,9 @@ export function SessionsView({
             </div>
           )}
 
+          </div>
+
+          <div className="lg:col-start-1 lg:row-start-2">
           {!loading && roster && open.cancelled && (
             <button
               type="button"
@@ -519,12 +618,22 @@ export function SessionsView({
                   onAddWithCredits={addClient}
                 />
               ) : (
+                // Not the biggest button any more (CS21): marking the members is the pop-up's main job.
                 <button
                   type="button"
                   onClick={() => setAdding(true)}
-                  className="flex h-12 w-full items-center justify-center gap-1.5 rounded-xl bg-accent text-[15px] font-extrabold text-accent-foreground"
+                  className="flex h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-black/15 text-sm font-bold text-black hover:bg-black/[.03] dark:border-white/20 dark:text-zinc-50 dark:hover:bg-white/5"
                 >
-                  <UserPlus className="h-4 w-4" /> Add a client
+                  <UserPlus className="h-4 w-4" /> Add a member
+                </button>
+              )}
+              {bookedRecipients(active).length > 0 && canMessageSession(open.date, todayIso) && (
+                <button
+                  type="button"
+                  onClick={() => setMessageOpen(true)}
+                  className="flex h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-black/15 text-sm font-bold text-black hover:bg-black/[.03] dark:border-white/20 dark:text-zinc-50 dark:hover:bg-white/5"
+                >
+                  <MessageSquare className="h-4 w-4" /> Message everyone booked
                 </button>
               )}
               {!runToday && (
@@ -546,8 +655,44 @@ export function SessionsView({
               )}
             </div>
           )}
+          </div>
+          </div>
         </BottomSheet>
       )}
+
+      {open && messageOpen && roster && (() => {
+        const n = bookedRecipients(roster).length;
+        const problem = messageText.trim() ? sessionMessageProblem(messageText) : null;
+        return (
+          <BottomSheet title="Message everyone booked" onClose={() => setMessageOpen(false)}>
+            <div className="space-y-3">
+              <p className="text-sm text-zinc-600 dark:text-zinc-400">
+                {formatClassTime(open.startTime)} {open.className}, {longDay(open.date)}. It goes to the {membersWord(n)} booked in, each in their own
+                chat, with a notification. Not the waitlist.
+              </p>
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-zinc-500">Message</span>
+                <textarea
+                  className={`${inputCls} min-h-28`}
+                  value={messageText}
+                  maxLength={SESSION_MESSAGE_MAX + 200}
+                  placeholder="e.g. The car park is closed tonight: use the side gate."
+                  onChange={(e) => setMessageText(e.target.value)}
+                />
+              </label>
+              {problem && <p className="text-xs font-semibold text-danger">{problem}</p>}
+              <button
+                type="button"
+                disabled={messaging || n === 0 || !!sessionMessageProblem(messageText)}
+                onClick={sendToEveryoneBooked}
+                className="h-12 w-full rounded-xl bg-accent text-[15px] font-extrabold text-accent-foreground disabled:opacity-50"
+              >
+                {messaging ? 'Sending…' : `Send to ${membersWord(n)}`}
+              </button>
+            </div>
+          </BottomSheet>
+        );
+      })()}
 
       {open && cancelOpen && (
         <BottomSheet title={`Cancel ${open.className}?`} onClose={() => setCancelOpen(false)}>
@@ -572,28 +717,61 @@ export function SessionsView({
       )}
 
       {removeEntry && (
-        <BottomSheet title={`Remove ${removeEntry.clientName}?`} onClose={() => setRemoveEntry(null)}>
-          <div className="space-y-3">
-            <p className="text-sm text-zinc-600 dark:text-zinc-400">
-              They are taken off this session and told. Choose whether their credit goes back.
-            </p>
-            <button
-              type="button"
-              disabled={removing}
-              onClick={() => removeMember(true)}
-              className="h-12 w-full rounded-xl bg-accent text-[15px] font-extrabold text-accent-foreground disabled:opacity-50"
-            >
-              Remove and refund the credit
-            </button>
-            <button
-              type="button"
-              disabled={removing}
-              onClick={() => removeMember(false)}
-              className="w-full rounded-full border border-black/10 py-3 text-sm font-bold text-zinc-700 disabled:opacity-50 dark:border-white/15 dark:text-zinc-200"
-            >
-              Remove, no refund
-            </button>
-          </div>
+        <BottomSheet title={removingWaitlist ? `Take ${removeEntry.clientName} off the waitlist?` : `Remove ${removeEntry.clientName}?`} onClose={() => setRemoveEntry(null)}>
+          {removingWaitlist ? (
+            <div className="space-y-3">
+              <p className="text-sm text-zinc-600 dark:text-zinc-400">
+                They are taken off the waitlist and told. They haven&apos;t paid anything for a waitlist place, so there is nothing to refund.
+              </p>
+              {/* Asked with a refund: if a place opened and they came off the waitlist since this roster was read, they have paid, and
+                  coach_cancel_booking gives that back; for a place still on the waitlist it gives nothing (it refunds 'booked' only). */}
+              <button
+                type="button"
+                disabled={removing}
+                onClick={() => removeMember(true)}
+                className="h-12 w-full rounded-xl bg-accent text-[15px] font-extrabold text-accent-foreground disabled:opacity-50"
+              >
+                Take off the waitlist
+              </button>
+            </div>
+          ) : removingFree ? (
+            <div className="space-y-3">
+              <p className="text-sm text-zinc-600 dark:text-zinc-400">
+                They are taken off this session and told. It&apos;s a free session, so there is nothing to refund.
+              </p>
+              <button
+                type="button"
+                disabled={removing}
+                onClick={() => removeMember(false)}
+                className="h-12 w-full rounded-xl bg-accent text-[15px] font-extrabold text-accent-foreground disabled:opacity-50"
+              >
+                Remove
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <p className="text-sm text-zinc-600 dark:text-zinc-400">
+                They are taken off this session and told. Choose whether {removeCost === 1 ? 'their credit goes' : `their ${removeCost} credits go`}{' '}
+                back.
+              </p>
+              <button
+                type="button"
+                disabled={removing}
+                onClick={() => removeMember(true)}
+                className="h-12 w-full rounded-xl bg-accent text-[15px] font-extrabold text-accent-foreground disabled:opacity-50"
+              >
+                Remove and refund {removeCost === 1 ? 'the credit' : `the ${removeCost} credits`}
+              </button>
+              <button
+                type="button"
+                disabled={removing}
+                onClick={() => removeMember(false)}
+                className="w-full rounded-full border border-black/10 py-3 text-sm font-bold text-zinc-700 disabled:opacity-50 dark:border-white/15 dark:text-zinc-200"
+              >
+                Remove, no refund
+              </button>
+            </div>
+          )}
         </BottomSheet>
       )}
     </div>

@@ -744,7 +744,8 @@ export interface RosterEntry {
 
 export type AttendanceStatus = 'unmarked' | 'attended' | 'no_show';
 
-export type FormQuestionType = 'short_text' | 'long_text' | 'number' | 'single_choice' | 'multi_choice';
+// yes_no (answer true / false) and scale (a whole number 1 to 10, `options` holding its optional [low, high] labels) need migration 0179.
+export type FormQuestionType = 'short_text' | 'long_text' | 'number' | 'single_choice' | 'multi_choice' | 'yes_no' | 'scale';
 
 export interface FormTemplateRow {
   id: string;
@@ -869,6 +870,8 @@ export interface ClientJournalEntryRow {
   body: string;
   created_at: string;
   related_date: string | null;
+  // When migration 0178 moved this goal into the member's goal on Details (CL10); null (or missing before 0178) when not moved.
+  moved_to_goal_at?: string | null;
 }
 
 export interface ActivityEventRow {

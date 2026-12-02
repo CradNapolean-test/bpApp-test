@@ -9,6 +9,8 @@ import { fillPercent } from '@/lib/slotPopularity';
 import type { CoachReport } from '@/lib/data/types';
 import { handleTabListKeys } from '@/app/_components/tabKeys';
 import { toCsv, downloadTextFile } from '@/lib/utils/csv';
+import { useActiveGymId } from '@/app/coach/_components/CoachGymsContext';
+import { PeakWeekScoresCard } from './PeakWeekScoresCard';
 
 function downloadCsv(filename: string, rows: (string | number)[][]) {
   const [headers, ...body] = rows;
@@ -49,7 +51,7 @@ function Delta({ now, before, unit = '', goodWhen = 'up' }: { now: number | null
 
 // Classes and attendance across the gym, for a chosen
 // period (7, 30 or 90 days) and compare it with the period before. `onOpenAttendance` jumps to the Attendance tab,
-// where sessions get marked.
+// where sessions get marked. Overview also holds the Peak Week score downloads (BO9).
 export function ReportsPane({
   report: initialReport,
   onOpenAttendance,
@@ -61,9 +63,20 @@ export function ReportsPane({
 }) {
   const [section, setSection] = useState<Section>(initialSection);
   const [days, setDays] = useState<(typeof RANGES)[number]>(30);
-  const [current, setCurrent] = useState<CoachReport>(initialReport);
-  const [previous, setPrevious] = useState<CoachReport | null>(null);
-  const [loading, setLoading] = useState(true);
+  // The gym chosen in the header: a switch there loads that gym's figures again (getCoachReports reads the active gym).
+  const gymId = useActiveGymId();
+  // Figures are kept with the gym and period they were loaded for. Until a gym's own load arrives (or if it fails) the page shows the
+  // 30 days the server sent with the page for that gym (`initialReport` is redrawn with the switch), never the gym before's.
+  const [loaded, setLoaded] = useState<{ gymId: string | null; days: number; current: CoachReport; previous: CoachReport | null } | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const loadKey = `${gymId ?? ''}|${days}`;
+  const forGym = loaded && loaded.gymId === gymId ? loaded : null;
+  const shownDays = forGym ? forGym.days : 30;
+  const current = forGym ? forGym.current : initialReport;
+  const previous = forGym ? forGym.previous : null;
+  const upToDate = forGym?.days === days;
+  const loadFailed = !upToDate && failed === loadKey;
+  const loading = !upToDate && !loadFailed;
   const [showAllSlots, setShowAllSlots] = useState(false);
   const [slotOrder, setSlotOrder] = useState<'busiest' | 'quietest'>('busiest');
   // The switches' white highlights slide to the option picked (GSAP). The order switch only shows on one section, so it is placed again
@@ -79,26 +92,25 @@ export function ReportsPane({
   // too so the comparison is there.
   useEffect(() => {
     let live = true;
-    Promise.resolve().then(() => {
-      if (live) setLoading(true);
-    });
     getCoachReports(days)
       .then((r) => {
-        if (!live) return;
-        setCurrent(r.current);
-        setPrevious(r.previous);
-        setLoading(false);
+        if (live) setLoaded({ gymId, days, current: r.current, previous: r.previous });
       })
       .catch(() => {
-        if (live) setLoading(false);
+        if (live) setFailed(`${gymId ?? ''}|${days}`);
       });
     return () => {
       live = false;
     };
-  }, [days]);
+  }, [days, gymId]);
 
   const report = current;
-  const rangeLabel = `Last ${days} days, across all classes`;
+  // What the figures on screen cover, which lags the period picked while it loads.
+  const rangeLabel = !loadFailed
+    ? `Last ${shownDays} days, across all classes`
+    : shownDays === days
+      ? `Last ${days} days, as the page opened (couldn't refresh)`
+      : `Couldn't load the last ${days} days. Showing the last ${shownDays}.`;
 
   // Who has no-showed, most often first, with the dates.
   const noShowByMember = useMemo(() => {
@@ -129,7 +141,7 @@ export function ReportsPane({
 
   function exportPopularity() {
     downloadCsv('class-popularity.csv', [
-      ['Session', `Sessions run (${days}d)`, 'Places', 'Booked', 'Fill %', 'Marked', 'Attended'],
+      ['Session', `Sessions run (${shownDays}d)`, 'Places', 'Booked', 'Fill %', 'Marked', 'Attended'],
       ...report.classPopularity.map((c) => [c.className, c.sessions, c.places, c.bookingCount, fillPercent(c), c.marked, c.attended]),
     ]);
   }
@@ -222,7 +234,7 @@ export function ReportsPane({
               },
             ]}
           />
-          {previous && <p className="text-xs text-zinc-500">Changes are against the {days} days before.</p>}
+          {previous && <p className="text-xs text-zinc-500">Changes are against the {shownDays} days before.</p>}
 
           {report.unmarked > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] border border-amber-500/30 bg-amber-50 px-5 py-4 dark:bg-amber-500/10">
@@ -239,9 +251,11 @@ export function ReportsPane({
             <h2 className="text-lg font-extrabold text-black dark:text-zinc-50">Right now</h2>
             <p className="mt-1 text-sm text-zinc-500">
               {report.activeBookings} upcoming {report.activeBookings === 1 ? 'booking' : 'bookings'}
-              {report.avgClassesPerClient != null ? ` · ${report.avgClassesPerClient} classes per client on average` : ''}
+              {report.avgClassesPerClient != null ? ` · ${report.avgClassesPerClient} classes per member on average` : ''}
             </p>
           </div>
+
+          <PeakWeekScoresCard />
         </>
       )}
 
@@ -281,7 +295,7 @@ export function ReportsPane({
               <li className="py-2 text-zinc-500">
                 {report.unmarked > 0
                   ? 'No no-shows marked yet — mark attendance to see them here.'
-                  : `No no-shows in the last ${days} days — everyone who booked turned up.`}
+                  : `No no-shows in the last ${shownDays} days — everyone who booked turned up.`}
               </li>
             )}
           </ul>
@@ -332,7 +346,7 @@ export function ReportsPane({
                 </li>
               );
             })}
-            {report.classPopularity.length === 0 && <li className="text-zinc-500">No sessions in the last {days} days yet.</li>}
+            {report.classPopularity.length === 0 && <li className="text-zinc-500">No sessions in the last {shownDays} days yet.</li>}
           </ul>
           {report.classPopularity.length > 10 && (
             <button type="button" onClick={() => setShowAllSlots((v) => !v)} className="mt-3 min-h-11 text-sm font-bold text-accent">

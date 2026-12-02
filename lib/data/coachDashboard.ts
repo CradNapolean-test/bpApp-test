@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server';
 import { getCurrentUser, getMyCoachProfile } from '@/lib/supabase/currentUser';
 import { challengePrompt } from '@/lib/challengeCheckins';
 import { EXERCISES } from '@/lib/bigDog';
+import { dashboardScore } from '@/lib/bigDogConfirm';
 import { isGoneQuiet, sortFollowUps, type FollowUpKind, type FollowUpReason } from '@/lib/followUp';
 import { hasFoodLogged, hasLoggedData } from '@/lib/utils/dailyLog';
 import { addDays, isoDateInTz, isoWeekKey, todayIsoInTz, toIsoDate, DEFAULT_TIMEZONE } from '@/lib/utils/dates';
@@ -18,6 +19,7 @@ import { getRedFlagReport } from './redFlags';
 import { followUpFilters, followUpOfRow, followUpSince } from './followUps';
 import { MEMBERS_SELECT, MEMBERS_SELECT_BEFORE_0087, MEMBERS_SELECT_BEFORE_0166 } from './coachDashboardSelect';
 import { fetchAllPages } from '@/lib/paging';
+import { getCoachFollowThrough, type FollowThroughLoad } from './coachFollowThrough';
 import { fail, ok } from './result';
 import type { ActionResult } from './result';
 import type { ReviewKind } from './coachReviews';
@@ -66,6 +68,9 @@ export interface ScoreToVerify {
   exercise: string;
   result: string | null;
   mine: boolean;
+  // What the dashboard's Confirm records (CV17): the exercise and the number the member logged.
+  exerciseKey: string;
+  value: number | null;
 }
 export interface ChallengeDue {
   clientId: string;
@@ -192,7 +197,7 @@ interface MemberRow {
   credits_balance: ProfileRel<{ balance: number | null }>;
   // Holds running today.
   membership_holds: { id: string }[] | null;
-  big_dog_results: { exercise_key: string; self_reported: boolean | null; result_text: string | null; created_at: string }[] | null;
+  big_dog_results: { exercise_key: string; self_reported: boolean | null; result_text: string | null; result_value: number | null; created_at: string }[] | null;
   // Programmes started in the last year, each with only its highest week number (see buildQuery).
   workout_programs: { id: string; name: string; start_date: string | null; week_one: string | null; workout_program_days: { week_num: number }[] | null }[] | null;
 }
@@ -419,14 +424,24 @@ export async function getCoachDashboard(requested: DashboardScope = 'mine', coac
       forms.push({ clientId: m.id, name, assignmentId: f.id, formName: one(f.form_templates)?.name ?? 'Form', completedAt: f.completed_at, mine: mine(m) });
     }
 
-    // Peak week scores the member logged themselves where the newest score is still unverified.
-    const newestByExercise = new Map<string, { self_reported: boolean | null; result_text: string | null }>();
+    // Peak week scores the member logged themselves where the newest score is still unverified. The row names their best logged score of
+    // those read (dashboardScore), the one Confirm checks again and verifies (CV17).
+    const newestByExercise = new Map<string, { self_reported: boolean | null; result_text: string | null; result_value: number | null }>();
     for (const r of [...(m.big_dog_results ?? [])].sort((a, b) => (a.created_at < b.created_at ? 1 : -1))) {
       if (!newestByExercise.has(r.exercise_key)) newestByExercise.set(r.exercise_key, r);
     }
     for (const [key, r] of newestByExercise) {
       if (r.self_reported) {
-        scores.push({ clientId: m.id, name, exercise: EXERCISES.find((e) => e.key === key)?.name ?? key, result: r.result_text, mine: mine(m) });
+        const shown = dashboardScore(m.big_dog_results ?? [], key);
+        scores.push({
+          clientId: m.id,
+          name,
+          exercise: EXERCISES.find((e) => e.key === key)?.name ?? key,
+          result: shown?.text ?? r.result_text,
+          mine: mine(m),
+          exerciseKey: key,
+          value: shown?.value ?? null,
+        });
       }
     }
 
@@ -550,6 +565,9 @@ export interface BusinessOverview {
     quiet: number;
     toReview: number;
   }[];
+  // What each coach did (RO19, CW5): check-ins reviewed, members waiting for a reply, reply time. Read through coach_follow_through
+  // (migration 0176), which only a gym admin at this gym (or the owner) may call.
+  followThrough: FollowThroughLoad;
 }
 
 // Gym-wide numbers for the owner/manager: who's on which plan, who has no plan (needs setting up),
@@ -572,7 +590,7 @@ export async function getBusinessOverview(): Promise<BusinessOverview | null> {
   const ago30 = toIsoDate(addDays(new Date(todayIso + 'T00:00:00Z'), -30));
 
   const gymId = me.gym_id;
-  const [{ data: coachRows }, { rows, error }] = await Promise.all([
+  const [{ data: coachRows }, { rows, error }, followThrough] = await Promise.all([
     supabase.from('profiles').select('id, email, display_name').eq('role', 'coach').eq('gym_id', gymId),
     fetchAllPages((from, to) =>
       supabase
@@ -595,6 +613,7 @@ export async function getBusinessOverview(): Promise<BusinessOverview | null> {
         .order('id')
         .range(from, to)
     ),
+    getCoachFollowThrough(gymId),
   ]);
   if (error) throw new Error(error.message);
 
@@ -676,5 +695,6 @@ export async function getBusinessOverview(): Promise<BusinessOverview | null> {
     recentlyEnded: recentlyEnded.sort((a, b) => b.endedOn.localeCompare(a.endedOn)),
     plans: [...planCounts.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
     team: [...team.values()].sort((a, b) => b.members - a.members),
+    followThrough,
   };
 }
