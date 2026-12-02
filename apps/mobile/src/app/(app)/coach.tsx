@@ -144,7 +144,17 @@ export default function Coach() {
 
         {areas.workouts || areas.activity ? (
           <View style={{ gap: 10 }}>
-            <SectionHead title="Training" />
+            <SectionHead
+              title="Training"
+              right={
+                // Strength (lifts, bests and tested maxes) was three levels down and not reachable from Training (TR12).
+                areas.strength ? (
+                  <AppText onPress={() => router.navigate({ pathname: '/progress', params: { tab: 'strength' } })} accessibilityRole="link" style={{ fontSize: 13, fontWeight: '700', color: t.accentStrong, minHeight: 36, textAlignVertical: 'center' }}>
+                    Lifts and bests
+                  </AppText>
+                ) : undefined
+              }
+            />
             {areas.workouts ? <TrainingCard title={training.title} subtitle={training.subtitle} week={training.week} onPress={openTraining} /> : <TrainingCard title="Activity" subtitle="Swap your steps for another activity" onPress={() => router.navigate('/activity')} />}
             {areas.workouts && lastWeekNotice ? <AppText style={{ fontSize: 12, fontWeight: '600', color: t.accentStrong, paddingHorizontal: 4 }}>{lastWeekNotice}</AppText> : null}
           </View>
@@ -178,7 +188,7 @@ export default function Coach() {
         <View style={{ gap: 10 }}>
           <SectionHead title="Progress and learning" />
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-            {areas.progress ? <HubTile icon="chartLine" title="Progress and photos" subtitle="Weight, measurements, scans" onPress={() => router.navigate('/progress')} /> : null}
+            {areas.progress ? <HubTile icon="chartLine" title="Progress and results" subtitle="Weight, lifts, photos, scans" onPress={() => router.navigate('/progress')} /> : null}
             <HubTile icon="trophy" title="Big Dog standards" subtitle="Peak week scores" badge={tier === 'none' ? undefined : <Chip tone="accent">{TIER_TITLE[tier].replace(' Big Dog', '')}</Chip>} onPress={() => router.navigate('/bigdog')} />
             {areas.education ? <HubTile icon="bookOpen" title="Resources" subtitle="Video library" onPress={() => router.navigate('/learn')} /> : null}
             {areas.forms ? <HubTile icon="clipboardList" title="Forms" subtitle="From your coach" badge={pendingForms > 0 ? <Chip>{pendingForms} to do</Chip> : undefined} onPress={() => router.navigate('/forms')} /> : null}

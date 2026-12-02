@@ -1,4 +1,5 @@
 import { BandSlot } from '@/components/band';
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
@@ -9,18 +10,22 @@ import { memberProgrammeNotice, programmeEnd } from '@ballistic/shared/utils/pro
 import { daysForWeek, summariseDays, weekNumbers } from '@ballistic/shared/utils/programOverview';
 import { chosenBlockKeys } from '@ballistic/shared/workoutSections';
 
-import { DayCard, RecordMaxSheet, WeekPills } from '@/components/workouts';
+import { DayCard, WeekPills } from '@/components/workouts';
 import { TrainingTabs } from '@/components/pagetabs';
+import { Pressable } from '@/components/press';
 import { CardsSkeleton } from '@/components/skeleton';
 import { AppText, Button, Card, Screen, ScrollScreen } from '@/components/ui';
+import { useScreenAccess } from '@/lib/screens';
 import { timezoneOf, useClientProfile, useNow } from '@/lib/today';
-import { useExerciseLibrary, useProgramOverview, useRecordMax } from '@/lib/workouts';
+import { useProgramOverview } from '@/lib/workouts';
 import { spacing, useTheme } from '@/theme';
 
 const prettyDate = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 
 export default function Workouts() {
   const t = useTheme();
+  const router = useRouter();
+  const { areas } = useScreenAccess();
   const now = useNow(60_000);
   const profileQ = useClientProfile();
   const profile = profileQ.data ?? null;
@@ -29,10 +34,6 @@ export default function Workouts() {
 
   const overviewQ = useProgramOverview(todayIso, !!profile);
   const [pickedWeek, setPickedWeek] = useState<number | null>(null);
-  const [maxOpen, setMaxOpen] = useState(false);
-  const [maxNote, setMaxNote] = useState<string | null>(null);
-  const libraryQ = useExerciseLibrary(maxOpen);
-  const recordMax = useRecordMax();
 
   if (profileQ.isPending || overviewQ.isPending) return <CardsSkeleton rows={4} height={96} />;
   if (profileQ.isError || overviewQ.isError) {
@@ -138,23 +139,19 @@ export default function Workouts() {
           ) : null}
         </Card>
 
-        {maxNote ? <AppText color="success" style={{ fontWeight: '600' }}>{maxNote}</AppText> : null}
-        <Card style={{ gap: spacing.sm }}>
-          <AppText variant="heading">Tested maxes</AppText>
-          <AppText variant="small" color="muted">Record a max so your percentage-based exercises show a target weight.</AppText>
-          <Button title="Record a tested max" variant="secondary" onPress={() => { setMaxNote(null); recordMax.reset(); setMaxOpen(true); }} />
-        </Card>
+        {/* Lifts, bests and tested maxes live in Strength (TR11, TR12); this is the way there from Training. */}
+        {areas.strength ? (
+          <Pressable onPress={() => router.navigate({ pathname: '/progress', params: { tab: 'strength' } })} accessibilityRole="link">
+            <Card style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <AppText style={{ fontWeight: '800' }}>Lifts and bests</AppText>
+                <AppText variant="small" color="muted">Your progress, personal bests and tested maxes, in Strength.</AppText>
+              </View>
+              <AppText color="accent" style={{ fontSize: 20, fontWeight: '800' }}>›</AppText>
+            </Card>
+          </Pressable>
+        ) : null}
       </ScrollScreen>
-
-      {maxOpen ? (
-        <RecordMaxSheet
-          library={libraryQ.data ?? []}
-          saving={recordMax.isPending}
-          error={recordMax.error?.message ?? null}
-          onClose={() => setMaxOpen(false)}
-          onSave={(v) => recordMax.mutate(v, { onSuccess: () => { setMaxOpen(false); setMaxNote('Tested max recorded.'); } })}
-        />
-      ) : null}
     </>
   );
 }

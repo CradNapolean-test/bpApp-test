@@ -9,8 +9,6 @@ import {
   comparePhotos,
   isPdfPath,
   longDate,
-  measurementChangeText,
-  measurementRows,
   parseMeasurements,
   parseScanNumber,
   scanSeries,
@@ -20,6 +18,7 @@ import {
   type BodyScanInput,
   type MeasurementKey,
 } from '@ballistic/shared/utils/progress';
+import { anythingToCompare, NOTHING_TO_COMPARE, siteChangeText, siteSummary } from '@ballistic/shared/utils/measurementDeltas';
 
 import { Pressable } from '@/components/press';
 import { TrendChart } from '@/components/charts';
@@ -240,7 +239,11 @@ export function MeasurementsSection({ todayIso, canSave }: { todayIso: string; c
   if (q.isError) return <Failed message={`Could not load your measurements: ${q.error.message}`} onRetry={() => q.refetch()} />;
 
   const logs = q.data;
-  const rows = measurementRows(logs);
+  // Start is the first reading for each site, Last the one before Now (MX14, as the web). With only one entry there is nothing to compare,
+  // so the card shows the figures and says so, instead of an empty Last column and "±0cm" on every row.
+  const sites = MEASUREMENT_FIELDS.map(({ key, label }) => ({ key, label, ...siteSummary(logs, key) }));
+  const compare = anythingToCompare(sites);
+  const columns = compare ? ['Start', 'Last', 'Now'] : ['Now'];
 
   const submit = () => {
     const parsed = parseMeasurements(vals);
@@ -266,30 +269,33 @@ export function MeasurementsSection({ todayIso, canSave }: { todayIso: string; c
           <AppText color="muted">No measurements logged yet.</AppText>
         ) : (
           <>
-            <AppText variant="small" color="muted">Last logged {longDate(logs[0].log_date)}</AppText>
+            <AppText variant="small" color="muted">Last logged {longDate(logs[0].log_date)} · all in cm</AppText>
             <View style={{ flexDirection: 'row', paddingBottom: 4 }}>
               <View style={{ flex: 1 }} />
-              {['Start', 'Last', 'Now'].map((h) => (
+              {columns.map((h) => (
                 <AppText key={h} variant="small" color="muted" style={{ width: 56, textAlign: 'right', fontSize: 11, fontWeight: '700', textTransform: 'uppercase' }}>{h}</AppText>
               ))}
             </View>
-            {rows.map((r) => {
-              const change = measurementChangeText(r);
+            {sites.map((site) => {
+              const change = compare ? siteChangeText(site) : null;
+              // Waist and hips going down is the usual aim; for arm, chest and quad, up is.
+              const towardsGoal =
+                site.vsStart != null && Math.abs(site.vsStart) >= 0.05 ? (site.key === 'waist' || site.key === 'hips' ? site.vsStart < 0 : site.vsStart > 0) : null;
               return (
-                <View key={r.key} style={{ borderTopWidth: 1, borderTopColor: t.border, paddingVertical: spacing.sm, gap: 2 }}>
+                <View key={site.key} style={{ borderTopWidth: 1, borderTopColor: t.border, paddingVertical: spacing.sm, gap: 2 }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                    <AppText style={{ flex: 1, fontWeight: '600' }}>{r.label}</AppText>
-                    <AppText color="muted" style={{ width: 56, textAlign: 'right' }}>{r.start ?? '—'}</AppText>
-                    <AppText color="muted" style={{ width: 56, textAlign: 'right' }}>{r.last ?? '—'}</AppText>
-                    <AppText style={{ width: 56, textAlign: 'right', fontWeight: '800' }}>{r.latest ?? '—'}</AppText>
+                    <AppText style={{ flex: 1, fontWeight: '600' }}>{site.label}</AppText>
+                    {compare ? <AppText color="muted" style={{ width: 56, textAlign: 'right' }}>{site.start ?? '—'}</AppText> : null}
+                    {compare ? <AppText color="muted" style={{ width: 56, textAlign: 'right' }}>{site.last ?? '—'}</AppText> : null}
+                    <AppText style={{ width: 56, textAlign: 'right', fontWeight: '800' }}>{site.now ?? '—'}</AppText>
                   </View>
                   {change ? (
-                    <AppText variant="small" color={r.towardsGoal == null ? 'muted' : r.towardsGoal ? 'success' : 'danger'} style={{ fontWeight: '500' }}>{change}</AppText>
+                    <AppText variant="small" color={towardsGoal == null ? 'muted' : towardsGoal ? 'success' : 'danger'} style={{ fontWeight: '500' }}>{change}</AppText>
                   ) : null}
                 </View>
               );
             })}
-            <AppText variant="small" color="muted">All in cm.</AppText>
+            {!compare ? <AppText variant="small" color="muted" style={{ fontWeight: '600' }}>{NOTHING_TO_COMPARE}</AppText> : null}
           </>
         )}
       </Card>

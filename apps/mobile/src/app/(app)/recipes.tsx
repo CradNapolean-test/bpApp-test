@@ -156,17 +156,18 @@ export default function Recipes() {
                         <View style={{ flex: 1 }}><Button title="Add ingredient" variant="secondary" onPress={() => setAdding(r.id)} /></View>
                         <View style={{ width: 96 }}><Button title="Scan" variant="secondary" onPress={() => scan.start({ id: r.id, label: r.name })} /></View>
                       </View>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                          <AppText variant="small" color="muted" style={{ fontWeight: '700' }}>Makes</AppText>
-                          <SmallButton title="−" tone="muted" onPress={() => r.servings > 1 && updateServings.mutate({ recipeId: r.id, servings: r.servings - 1 })} disabled={r.servings <= 1} />
-                          <AppText style={{ fontWeight: '800', minWidth: 22, textAlign: 'center' }}>{r.servings}</AppText>
-                          <SmallButton title="+" tone="muted" onPress={() => updateServings.mutate({ recipeId: r.id, servings: r.servings + 1 })} disabled={r.servings >= MAX_SERVINGS} />
-                          <AppText variant="small" color="muted">serving{r.servings === 1 ? '' : 's'}</AppText>
-                        </View>
-                        <Pressable onPress={() => setConfirmDelete(r)} accessibilityRole="button" accessibilityLabel="Delete recipe" style={{ flexDirection: 'row', alignItems: 'center', gap: 4, padding: 6 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                        <AppText variant="small" color="muted" style={{ fontWeight: '700' }}>Makes</AppText>
+                        <SmallButton title="−" tone="muted" onPress={() => r.servings > 1 && updateServings.mutate({ recipeId: r.id, servings: r.servings - 1 })} disabled={r.servings <= 1} />
+                        <AppText style={{ fontWeight: '800', minWidth: 22, textAlign: 'center' }}>{r.servings}</AppText>
+                        <SmallButton title="+" tone="muted" onPress={() => updateServings.mutate({ recipeId: r.id, servings: r.servings + 1 })} disabled={r.servings >= MAX_SERVINGS} />
+                        <AppText variant="small" color="muted">serving{r.servings === 1 ? '' : 's'}</AppText>
+                      </View>
+                      {/* Delete is on its own line below a rule, away from the servings buttons it sat right next to (NU16). It still asks first. */}
+                      <View style={{ borderTopWidth: 1, borderTopColor: t.border, paddingTop: 4 }}>
+                        <Pressable onPress={() => setConfirmDelete(r)} accessibilityRole="button" accessibilityLabel="Delete recipe" style={{ flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, minHeight: 44, paddingHorizontal: 4 }}>
                           <Icon name="trash2" size={16} color={t.danger} />
-                          <AppText variant="small" color="danger" style={{ fontWeight: '700' }}>Delete</AppText>
+                          <AppText variant="small" color="danger" style={{ fontWeight: '700' }}>Delete recipe</AppText>
                         </Pressable>
                       </View>
                     </View>

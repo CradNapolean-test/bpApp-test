@@ -91,6 +91,12 @@ export default function MealPlan() {
       <ScrollScreen refreshing={planQ.isRefetching} onRefresh={() => planQ.refetch()}>
         <BandSlot route="meal-plan"><NutritionTabs current="meal-plan" /></BandSlot>
         <TotalsCard entries={entries} target={target} title="Your typical day" note="vs your daily target" />
+        {/* What the planner is for, while it is empty (NU14, the web's words). */}
+        {entries.length === 0 ? (
+          <AppText variant="small" color="muted" style={{ paddingHorizontal: 4 }}>
+            Plan a typical day&apos;s meals here, then add a meal or the whole day to your food diary in one tap.
+          </AppText>
+        ) : null}
         {error ? <AppText color="danger" style={{ fontWeight: '600' }}>{error}</AppText> : null}
         {note ? <AppText color={noteIsError ? 'danger' : 'success'} style={{ fontWeight: '600' }}>{note}</AppText> : null}
         {scan.status ? <AppText variant="small" color="muted">{scan.status}</AppText> : null}

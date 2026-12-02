@@ -1,14 +1,17 @@
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, ScrollView, View } from 'react-native';
 
+import { volumeHeadline } from '@ballistic/shared/utils/strengthVolume';
 import { exerciseHistory, formatKg, weeklyVolume } from '@ballistic/shared/utils/trainingStats';
 import { bestSession, bestsLine, blockInfoFor, blockSeries, exerciseOptions, measureSessions, scoreText, topSetText } from '@ballistic/shared/workoutProgress';
 import { trackingOf, TRACKING } from '@ballistic/shared/workoutTracking';
 
 import { TrendChart } from '@/components/charts';
 import { Icon } from '@/components/icons';
-import { AppText, Card, Chip } from '@/components/ui';
+import { AppText, Button, Card, Chip } from '@/components/ui';
+import { RecordMaxSheet } from '@/components/workouts';
 import { useStrengthData } from '@/lib/strength';
+import { useExerciseLibrary, useRecordMax } from '@/lib/workouts';
 import { spacing, useTheme } from '@/theme';
 
 const shortDate = (iso: string) => new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -20,6 +23,34 @@ function PBBadge() {
       <Icon name="trophy" size={11} color={t.accent} />
       <AppText style={{ color: t.accentText, fontSize: 10, fontWeight: '800' }}>PB</AppText>
     </View>
+  );
+}
+
+// Recording a tested max lives here (TR11, as on the web): it sat at the foot of the Workouts page. The phone app is the member's own, so
+// it is always theirs to record. The exercise list is read only when the sheet is opened.
+function TestedMaxCard() {
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const libraryQ = useExerciseLibrary(open);
+  const recordMax = useRecordMax();
+  return (
+    <>
+      <Card style={{ gap: spacing.sm }}>
+        <AppText variant="heading">Tested maxes</AppText>
+        <AppText variant="small" color="muted">A tested max sets the weight for any lift given as a % of your 1-rep max.</AppText>
+        {note ? <AppText color="success" style={{ fontWeight: '600' }}>{note}</AppText> : null}
+        <Button title="Record a max" variant="secondary" onPress={() => { setNote(null); recordMax.reset(); setOpen(true); }} />
+      </Card>
+      {open ? (
+        <RecordMaxSheet
+          library={libraryQ.data ?? []}
+          saving={recordMax.isPending}
+          error={recordMax.error?.message ?? null}
+          onClose={() => setOpen(false)}
+          onSave={(v) => recordMax.mutate(v, { onSuccess: () => { setOpen(false); setNote('Tested max recorded.'); } })}
+        />
+      ) : null}
+    </>
   );
 }
 
@@ -53,11 +84,14 @@ export function StrengthSection({ todayIso, tz }: { todayIso: string; tz: string
 
   if (options.length === 0 && series.length === 0) {
     return (
-      <Card style={{ alignItems: 'center', gap: spacing.xs, paddingVertical: spacing.lg }}>
-        <Icon name="dumbbell" size={28} color={t.muted} />
-        <AppText variant="heading">No lifts logged yet</AppText>
-        <AppText color="muted" style={{ textAlign: 'center' }}>Log sets in your workouts and your volume and progress will show here.</AppText>
-      </Card>
+      <View style={{ gap: spacing.md }}>
+        <Card style={{ alignItems: 'center', gap: spacing.xs, paddingVertical: spacing.lg }}>
+          <Icon name="dumbbell" size={28} color={t.muted} />
+          <AppText variant="heading">No lifts logged yet</AppText>
+          <AppText color="muted" style={{ textAlign: 'center' }}>Log sets in your workouts and your volume and progress will show here.</AppText>
+        </Card>
+        <TestedMaxCard />
+      </View>
     );
   }
 
@@ -74,34 +108,37 @@ export function StrengthSection({ todayIso, tz }: { todayIso: string; tz: string
   // The headline is the best ever, which may be from before the 90 days the chart shows.
   const bestEver = Math.max(e1rms.length ? Math.max(...e1rms) : 0, prior?.score ?? 0);
   const maxVol = Math.max(1, ...weeks.map((w) => w.volume));
-  const thisWeek = weeks[weeks.length - 1];
-  const lastWeek = weeks[weeks.length - 2];
+  // The newest week with any volume; none in the 12 weeks shown leaves the card out (TR12: it opened on "0kg this week, 0 sets").
+  const volume = volumeHeadline(weeks);
   const head = { fontSize: 11, fontWeight: '700' as const, textTransform: 'uppercase' as const };
 
   return (
     <View style={{ gap: spacing.md }}>
-      <Card style={{ gap: 4 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
-          <AppText variant="heading">Load volume</AppText>
-          <AppText variant="small" color="muted">Weight × reps, working sets</AppText>
-        </View>
-        <AppText style={{ color: t.accent, fontSize: 28, fontWeight: '900' }}>{formatKg(thisWeek.volume)}</AppText>
-        <AppText variant="small" color="muted">
-          this week, {thisWeek.sets} set{thisWeek.sets === 1 ? '' : 's'}
-          {lastWeek && lastWeek.volume > 0 ? ` · last week ${formatKg(lastWeek.volume)}` : ''}
-        </AppText>
-        <View accessible accessibilityRole="image" accessibilityLabel="Weekly load volume for the last 12 weeks" style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 4, height: 96, marginTop: spacing.sm }}>
-          {weeks.map((w, i) => (
-            <View key={w.weekStart} style={{ flex: 1, height: '100%', justifyContent: 'flex-end' }}>
-              <View style={{ width: '100%', borderTopLeftRadius: 4, borderTopRightRadius: 4, backgroundColor: i === weeks.length - 1 ? t.accent : t.accent + '66', height: `${Math.max(w.volume > 0 ? 4 : 0, (w.volume / maxVol) * 100)}%` }} />
-            </View>
-          ))}
-        </View>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-          <AppText color="muted" style={{ fontSize: 10 }}>{shortDate(weeks[0].weekStart)}</AppText>
-          <AppText color="muted" style={{ fontSize: 10 }}>This week</AppText>
-        </View>
-      </Card>
+      {volume ? (
+        <Card style={{ gap: 4 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+            <AppText variant="heading">Load volume</AppText>
+            <AppText variant="small" color="muted">Weight × reps, working sets</AppText>
+          </View>
+          <AppText style={{ color: t.accent, fontSize: 28, fontWeight: '900' }}>{formatKg(volume.week.volume)}</AppText>
+          <AppText variant="small" color="muted">
+            {volume.isThisWeek ? 'this week' : `week of ${shortDate(volume.week.weekStart)}`}, {volume.week.sets} set{volume.week.sets === 1 ? '' : 's'}
+            {volume.previous ? ` · ${volume.isThisWeek ? 'last week' : 'the week before'} ${formatKg(volume.previous.volume)}` : ''}
+            {volume.isThisWeek ? '' : ' · no weighted sets this week yet'}
+          </AppText>
+          <View accessible accessibilityRole="image" accessibilityLabel="Weekly load volume for the last 12 weeks" style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 4, height: 96, marginTop: spacing.sm }}>
+            {weeks.map((w) => (
+              <View key={w.weekStart} style={{ flex: 1, height: '100%', justifyContent: 'flex-end' }}>
+                <View style={{ width: '100%', borderTopLeftRadius: 4, borderTopRightRadius: 4, backgroundColor: w.weekStart === volume.week.weekStart ? t.accent : t.accent + '66', height: `${Math.max(w.volume > 0 ? 4 : 0, (w.volume / maxVol) * 100)}%` }} />
+              </View>
+            ))}
+          </View>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <AppText color="muted" style={{ fontSize: 10 }}>{shortDate(weeks[0].weekStart)}</AppText>
+            <AppText color="muted" style={{ fontSize: 10 }}>This week</AppText>
+          </View>
+        </Card>
+      ) : null}
 
       {selected ? (
         <Card style={{ gap: spacing.sm }}>
@@ -196,6 +233,8 @@ export function StrengthSection({ todayIso, tz }: { todayIso: string; tz: string
           </View>
         </Card>
       ) : null}
+
+      <TestedMaxCard />
     </View>
   );
 }

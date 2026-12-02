@@ -1,6 +1,6 @@
-import { Link } from 'expo-router';
+import { Link, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Linking, ScrollView, View } from 'react-native';
+import { Linking, Platform, ScrollView, Vibration, View } from 'react-native';
 
 import {
   canHitCap,
@@ -22,14 +22,15 @@ import { groupBySuperset } from '@ballistic/shared/utils/exerciseGrouping';
 import { percentOfMaxKg, type ResolvedMax } from '@ballistic/shared/utils/oneRepMax';
 import type { DaySummary } from '@ballistic/shared/utils/programOverview';
 import type { DisplayBlock } from '@ballistic/shared/utils/workoutDisplay';
-import { isNewBest, lastLogFor, type LastSession } from '@ballistic/shared/utils/workoutHistory';
+import { addRest, alertAtEnd, formatRest, REST_EXTRA_SECONDS, restFraction, restRemaining, skipRest, startRest, type RestTimerState } from '@ballistic/shared/utils/restTimer';
+import { isNewBest, type LastSession } from '@ballistic/shared/utils/workoutHistory';
+import { lastTimeLine } from '@ballistic/shared/utils/workoutLastTime';
 import { isWeightless, nextSetNumber, setFormHeading } from '@ballistic/shared/utils/workoutSets';
 import {
   blankSetMessage,
   formatDistance,
   formatDuration,
   hasMeasure,
-  hasRecordedValue,
   inputsFromLog,
   isBlankSet,
   readSetInputs,
@@ -124,14 +125,77 @@ function Pill({ children }: { children: React.ReactNode }) {
   return <View style={{ backgroundColor: t.cardMuted, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 }}>{children}</View>;
 }
 
+// A buzz as a rest ends: two short ones on Android; on an iPhone each buzz has a fixed length, so two of them half a second apart.
+function buzz(): void {
+  try {
+    Vibration.vibrate(Platform.OS === 'ios' ? [0, 500] : [0, 200, 100, 200]);
+  } catch {
+    // No buzz this time.
+  }
+}
+
+// The rest between sets (TR16), as the web's: a big count down with +30s and Skip, and a bar that empties over it. Times are kept as an
+// end time (shared restTimer), so a phone that slept through part of the rest shows the right time when it wakes. At the end the phone
+// buzzes, but only when the end is seen within 5 seconds of it (alertAtEnd): a phone unlocked minutes later stays quiet. No sound: the
+// app has no sound package yet. Mounted fresh after each set (key={timerKey} in LogSetForm).
 function RestTimer({ seconds }: { seconds: number }) {
-  const [remaining, setRemaining] = useState(seconds);
+  const t = useTheme();
+  const [state, setState] = useState<RestTimerState>(() => startRest(Date.now(), seconds));
+  const [now, setNow] = useState(() => Date.now());
+  // The ticking reads this, so a +30s tapped just before the end is never missed by a tick that started before it.
+  const current = useRef(state);
+  const update = (next: RestTimerState) => {
+    current.current = next;
+    setState(next);
+  };
+
   useEffect(() => {
-    const id = setInterval(() => setRemaining((r) => (r <= 1 ? 0 : r - 1)), 1000);
-    return () => clearInterval(id);
-  }, []);
-  if (remaining <= 0) return null;
-  return <AppText variant="small" color="accent" style={{ fontWeight: '600' }}>Rest: {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, '0')}</AppText>;
+    if (state.done) return;
+    const tick = setInterval(() => {
+      const at = Date.now();
+      setNow(at);
+      if (!current.current.done && restRemaining(current.current, at) === 0) {
+        clearInterval(tick);
+        const alert = alertAtEnd(current.current, at);
+        current.current = { ...current.current, done: true };
+        setState(current.current);
+        if (alert) buzz();
+      }
+    }, 250);
+    return () => clearInterval(tick);
+  }, [state.done]);
+
+  if (state.done) return null;
+  const left = restRemaining(state, now);
+  const full = restFraction(state, now);
+  return (
+    <View accessibilityRole="timer" accessibilityLabel={`Rest between sets, ${formatRest(left)} left`} style={{ borderWidth: 1, borderColor: t.accentBorder, backgroundColor: t.accentSoft, borderRadius: radius.md, padding: 12, gap: 10 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm }}>
+        <View style={{ flexShrink: 1 }}>
+          <AppText color="accent" style={{ fontSize: 11, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6 }}>Rest</AppText>
+          <AppText style={{ fontSize: 32, lineHeight: 36, fontWeight: '900', fontVariant: ['tabular-nums'] }}>{formatRest(left)}</AppText>
+        </View>
+        <View style={{ flexDirection: 'row', gap: spacing.sm, flexShrink: 0 }}>
+          <Pressable
+            onPress={() => update(addRest(current.current, Date.now()))}
+            accessibilityRole="button"
+            accessibilityLabel={`Add ${REST_EXTRA_SECONDS} seconds`}
+            style={{ height: 44, minWidth: 60, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1.5, borderColor: t.border, alignItems: 'center', justifyContent: 'center' }}>
+            <AppText style={{ fontWeight: '800' }}>+{REST_EXTRA_SECONDS}s</AppText>
+          </Pressable>
+          <Pressable
+            onPress={() => update(skipRest(current.current))}
+            accessibilityRole="button"
+            style={{ height: 44, minWidth: 60, paddingHorizontal: 16, borderRadius: 12, backgroundColor: t.action, alignItems: 'center', justifyContent: 'center' }}>
+            <AppText style={{ fontWeight: '800', color: t.actionForeground }}>Skip</AppText>
+          </Pressable>
+        </View>
+      </View>
+      <View style={{ height: 6, borderRadius: 3, backgroundColor: 'rgba(127,127,127,0.2)', overflow: 'hidden' }}>
+        <View style={{ height: '100%', width: `${Math.round(full * 1000) / 10}%`, borderRadius: 3, backgroundColor: t.accent }} />
+      </View>
+    </View>
+  );
 }
 
 function NumberBox({ label, value, onChange, keyboard = 'decimal-pad', placeholder }: { label: string; value: string; onChange: (v: string) => void; keyboard?: 'decimal-pad' | 'numbers-and-punctuation'; placeholder?: string }) {
@@ -159,7 +223,7 @@ function SetBoxes({ tracking, inputs, onChange, showLoad = true }: { tracking: T
 }
 
 function LogSetForm({
-  tracking, totalSets, setsDone, restSeconds, seed, lastSet, priorBest, weightless, onLog,
+  tracking, totalSets, setsDone, restSeconds, seed, lastTime, priorBest, weightless, onLog,
 }: {
   // What the exercise records (reps and weight, a time, a distance, calories, or just done).
   tracking: TrackingType;
@@ -167,7 +231,10 @@ function LogSetForm({
   totalSets: number | null; setsDone: number; restSeconds: number | null;
   // The set the boxes start from: the last one logged today, else the first of last time.
   seed: LogValues | null;
-  lastSet: LogValues | null; priorBest: number | null;
+  // What the member did for this same set number last time, as one small line ("Last week, 12 Nov: 8 × 60kg", TR17); null when that
+  // session had no such set.
+  lastTime: string | null;
+  priorBest: number | null;
   // An exercise with no weight: reps and RPE only, and a set can be logged as simply done.
   weightless: boolean;
   onLog: (v: SetValues) => void;
@@ -202,13 +269,10 @@ function LogSetForm({
 
   return (
     <View style={{ backgroundColor: t.cardMuted, borderRadius: radius.md, padding: spacing.sm, gap: spacing.sm }}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+      {/* Last time's numbers show one way (TR17): the boxes start from them, and this one line says what they were for this set. */}
+      <View>
         <AppText color={heading.extra ? 'success' : undefined} style={{ fontWeight: '700' }}>{heading.title}</AppText>
-        {lastSet && tracking !== 'tick' && hasRecordedValue(tracking, lastSet) ? (
-          <View style={{ backgroundColor: t.accentSoft, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 2 }}>
-            <AppText variant="small" color="accent" style={{ fontWeight: '600' }}>Last: {setSummary(tracking, lastSet)}</AppText>
-          </View>
-        ) : null}
+        {lastTime ? <AppText variant="small" color="muted">{lastTime}</AppText> : null}
       </View>
       <SetBoxes tracking={tracking} inputs={inputs} onChange={setInputs} showLoad={showLoad} />
       {!showLoad ? <Pressable onPress={() => setShowLoad(true)} accessibilityRole="button"><AppText variant="small" color="accent" style={{ fontWeight: '700' }}>+ Add weight</AppText></Pressable> : null}
@@ -234,6 +298,7 @@ export function ExerciseCard({
   onEditSet: (log: WorkoutLogRow, index: number) => void;
 }) {
   const t = useTheme();
+  const router = useRouter();
   // Warm-up exercises are not logged one by one: the whole warm-up gets a single tick (WarmupTick).
   const isWarmup = exercise.section === 'warmup' && exercise.block_type === 'exercise';
   const isCircuit = exercise.block_type === 'circuit';
@@ -248,6 +313,8 @@ export function ExerciseCard({
   const setNumber = nextSetNumber(logs);
   // The day shown is the member's own calendar day for that session, not the phone's.
   const when = last ? new Date(last.loggedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: tz }) : '';
+  // Only for a set that was done last time: set 4 after a 3-set session gets no line, rather than set 3's numbers.
+  const lastTime = last ? lastTimeLine({ label: last.label, date: when, set: last.sets[setNumber - 1] ?? null, tracking }) : null;
   // The library's Instructions for the exercise never reached members (TR15). Folded, so the card stays short.
   const instructions = !isCircuit ? library?.instructions?.trim() || null : null;
   const [showHow, setShowHow] = useState(false);
@@ -272,7 +339,14 @@ export function ExerciseCard({
             </View>
           ) : null}
           {kg != null ? <AppText variant="small" color="muted">≈ {kg} kg</AppText> : null}
-          {isPercent && kg == null ? <AppText variant="small" color="muted">No tested max yet: record one under Tested maxes on the Workouts page to see your target weight.</AppText> : null}
+          {isPercent && kg == null ? (
+            // Tested maxes are recorded in Strength now (TR11).
+            <Pressable onPress={() => router.navigate({ pathname: '/progress', params: { tab: 'strength' } })} accessibilityRole="link" style={{ minHeight: 36, justifyContent: 'center' }}>
+              <AppText variant="small" color="muted">
+                No tested max yet: <AppText variant="small" color="accent" style={{ fontWeight: '700' }}>record one in Strength</AppText> to see your target weight.
+              </AppText>
+            </Pressable>
+          ) : null}
         </View>
       </View>
 
@@ -288,19 +362,6 @@ export function ExerciseCard({
       ) : null}
       {safeHttpUrl(videoUrl) ? (
         <Pressable onPress={() => void Linking.openURL(safeHttpUrl(videoUrl) as string).catch(() => {})} accessibilityRole="link"><AppText variant="small" color="accent" style={{ fontWeight: '600' }}>▶ Watch demo ↗</AppText></Pressable>
-      ) : null}
-
-      {last && !isWarmup ? (
-        <View style={{ gap: 4 }}>
-          <AppText variant="small" color="accent" style={{ fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6 }}>{last.label} · {when}</AppText>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-            {last.sets.map((l, i) => (
-              <View key={l.id} style={{ borderWidth: 1, borderColor: i === logs.length ? t.accent : t.border, backgroundColor: i === logs.length ? t.accentSoft : 'transparent', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 }}>
-                <AppText variant="small" style={{ fontWeight: '600' }}>{i + 1} · {setSummary(tracking, l)}</AppText>
-              </View>
-            ))}
-          </View>
-        </View>
       ) : null}
 
       {!isCircuit && !isWarmup ? (
@@ -320,7 +381,7 @@ export function ExerciseCard({
             setsDone={logs.length}
             restSeconds={exercise.rest_seconds}
             seed={seed}
-            lastSet={last ? lastLogFor(last, setNumber) : null}
+            lastTime={lastTime}
             priorBest={priorBest}
             weightless={weightless}
             onLog={(v) => onLog(exercise, setNumber, v)}

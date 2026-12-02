@@ -1,3 +1,4 @@
+import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
@@ -32,7 +33,16 @@ export default function Progress() {
     ...(areas.photos ? [{ value: 'photos' as const, label: 'Photos' }, { value: 'measurements' as const, label: 'Measurements' }] : []),
     ...(areas.scans ? [{ value: 'scans' as const, label: 'Body scans' }] : []),
   ];
-  const [picked, setPicked] = useState<Tab | null>(null);
+  // A link can open a tab straight away ("Lifts and bests" opens Strength, TR12); one the member doesn't have falls back to the first.
+  // A screen already open and sent a new tab follows it too.
+  const params = useLocalSearchParams<{ tab?: string }>();
+  const wantedTab = typeof params.tab === 'string' ? (params.tab as Tab) : null;
+  const [picked, setPicked] = useState<Tab | null>(wantedTab);
+  const [seenTab, setSeenTab] = useState<Tab | null>(wantedTab);
+  if (wantedTab !== seenTab) {
+    setSeenTab(wantedTab);
+    if (wantedTab) setPicked(wantedTab);
+  }
   const tab = options.find((o) => o.value === picked)?.value ?? options[0]?.value;
 
   return (
