@@ -8,6 +8,9 @@ const pushed: string[] = [];
 const jobRuns: { ok: boolean; detail?: string | null }[] = [];
 let claimedRows = new Set<string>();
 let bookings: Record<string, unknown>[] = [];
+// Members whose "Reminders" switch is off (client_profiles.notifications_enabled = false), and whether browser push is set up.
+let optedOut: string[] = [];
+let browserPush: { ok: true } | { ok: false; reason: string } = { ok: true };
 
 type Result = { data: unknown; error: { message: string } | null };
 
@@ -28,7 +31,8 @@ function table(name: string) {
     }
     if (name === 'bookings') return { data: bookings, error: null };
     if (name === 'gyms') return { data: [{ id: GYM, timezone: 'Europe/London' }], error: null };
-    return { data: [], error: null }; // class_exceptions (none cancelled), client_profiles (nobody opted out)
+    if (name === 'client_profiles') return { data: optedOut.map((client_id) => ({ client_id, notifications_enabled: false })), error: null };
+    return { data: [], error: null }; // class_exceptions (none cancelled)
   };
   const chain: Record<string, unknown> = {};
   for (const method of ['select', 'eq', 'gte', 'lte', 'order', 'range', 'in', 'lt']) chain[method] = () => chain;
@@ -51,7 +55,7 @@ function table(name: string) {
 
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ from: (name: string) => table(name) }) }));
 vi.mock('@/lib/cronAuth', () => ({ isAuthorizedCron: () => true }));
-vi.mock('@/lib/pushConfig', () => ({ checkPushConfig: () => ({ ok: true }) }));
+vi.mock('@/lib/pushConfig', () => ({ checkPushConfig: () => browserPush }));
 vi.mock('@/lib/jobRuns', () => ({
   recordJobRun: async (_job: string, ok: boolean, detail?: string | null) => {
     jobRuns.push({ ok, detail });
@@ -86,6 +90,8 @@ beforeEach(() => {
   jobRuns.length = 0;
   claimedRows = new Set();
   bookings = [booking('b1', 'm1'), booking('b2', 'm2')];
+  optedOut = [];
+  browserPush = { ok: true };
 });
 
 afterEach(() => {
@@ -114,5 +120,21 @@ describe('/api/cron/session-reminders never reminds a booking twice', () => {
     bookings = [booking('b1', 'm1'), { ...booking('b3', 'm3'), created_at: '2026-11-19T09:00:00Z' }];
     await run();
     expect(pushed.sort()).toEqual(['session-reminder-b1', 'session-reminder-b3']);
+  });
+});
+
+describe('the member\'s Reminders switch, and phones (SE21)', () => {
+  it('a member who turned Reminders off is not pushed on any device (the one entry point sends to browsers and phones)', async () => {
+    optedOut = ['m2'];
+    const body = await (await run()).json();
+    expect(body).toMatchObject({ due: 1, claimed: 1, sent: 1 });
+    expect(pushed).toEqual(['session-reminder-b1']);
+  });
+
+  it('runs while browser push is off, so phones still get the reminder, and its record says so', async () => {
+    browserPush = { ok: false, reason: 'no-contact' };
+    const body = await (await run()).json();
+    expect(body).toMatchObject({ due: 2, claimed: 2, sent: 2 });
+    expect(jobRuns.at(-1)?.detail).toMatch(/browser push off: no-contact; phones only/);
   });
 });

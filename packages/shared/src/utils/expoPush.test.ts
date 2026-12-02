@@ -76,6 +76,7 @@ describe('routeForPushUrl', () => {
     expect(routeForPushUrl('/dashboard?open=nutrition')).toBe('/food');
     expect(routeForPushUrl('/dashboard?open=checkin')).toBe('/checkin');
     expect(routeForPushUrl('/dashboard?open=book')).toBe('/classes');
+    expect(routeForPushUrl('/dashboard?open=training')).toBe('/workouts');
   });
   it('opens Home for the plain dashboard link', () => {
     expect(routeForPushUrl('/dashboard')).toBe('/');

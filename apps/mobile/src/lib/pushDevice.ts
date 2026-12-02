@@ -6,7 +6,7 @@ import { Linking, Platform } from 'react-native';
 import { authStorage } from '@/lib/authStorage';
 import { supabase } from '@/lib/supabase';
 
-// This phone's side of push notifications (the sending side is apps/web/lib/expoPush.ts). Native only: the browser build uses
+// This phone's side of push notifications (the sending side is the web's lib/push.ts and lib/expoPush.ts). Native only: the browser build uses
 // pushDevice.web.ts, which does nothing.
 //
 // A phone is registered by its Expo push token in the push_devices table (migration 0113) through register_push_device(), under

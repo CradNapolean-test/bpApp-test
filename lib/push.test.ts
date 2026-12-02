@@ -11,19 +11,57 @@ vi.mock('@sentry/nextjs', () => ({ captureMessage: (...a: unknown[]) => captureM
 
 let subscriptions: { endpoint: string; p256dh: string; auth: string }[] = [];
 const deletedEndpoints: string[] = [];
+// The member's phones (push_devices, SE21), by member id.
+let phones: Record<string, string[]> = {};
+let phoneReadError: { message: string } | null = null;
+let webReadError: { message: string } | null = null;
+const deletedPhones: { clientId: string; tokens: string[] }[] = [];
+const tablesRead: string[] = [];
 vi.mock('@/lib/supabase/admin', () => ({
   createAdminClient: () => ({
-    from: () => ({
-      select: () => ({ eq: async () => ({ data: subscriptions, error: null }) }),
-      delete: () => ({
-        eq: async (_column: string, endpoint: string) => {
-          deletedEndpoints.push(endpoint);
-          return { error: null };
-        },
-      }),
-    }),
+    from: (table: string) => {
+      if (table === 'push_devices') {
+        return {
+          select: () => ({
+            eq: async (_column: string, clientId: string) => {
+              tablesRead.push(table);
+              return phoneReadError ? { data: null, error: phoneReadError } : { data: (phones[clientId] ?? []).map((expo_token) => ({ expo_token })), error: null };
+            },
+          }),
+          delete: () => ({
+            eq: (_column: string, clientId: string) => ({
+              in: async (_c: string, tokens: string[]) => {
+                deletedPhones.push({ clientId, tokens });
+                return { error: null };
+              },
+            }),
+          }),
+        };
+      }
+      return {
+        select: () => ({
+          eq: async () => {
+            tablesRead.push(table);
+            return webReadError ? { data: null, error: webReadError } : { data: subscriptions, error: null };
+          },
+        }),
+        delete: () => ({
+          eq: async (_column: string, endpoint: string) => {
+            deletedEndpoints.push(endpoint);
+            return { error: null };
+          },
+        }),
+      };
+    },
   }),
 }));
+
+// Expo's push service, replaced: nothing is sent to a real phone.
+const expoFetch = vi.fn();
+vi.stubGlobal('fetch', (...a: unknown[]) => expoFetch(...a));
+const PHONE_1 = 'ExponentPushToken[phoneone1234567890]';
+const PHONE_2 = 'ExponentPushToken[phonetwo1234567890]';
+const expoAnswer = (tickets: unknown[]) => ({ ok: true, status: 200, json: async () => ({ data: tickets }) });
 
 import { pushQuietly, reportPushResult, sendPushToClient, sendPushToCoach } from './push';
 
@@ -41,6 +79,13 @@ beforeEach(() => {
   env.SUPPORT_EMAIL = 'help@example.com';
   subscriptions = [sub(1), sub(2)];
   deletedEndpoints.length = 0;
+  phones = {};
+  phoneReadError = null;
+  webReadError = null;
+  deletedPhones.length = 0;
+  tablesRead.length = 0;
+  expoFetch.mockReset();
+  delete env.EXPO_ACCESS_TOKEN;
   sendNotification.mockReset();
   setVapidDetails.mockReset();
   captureMessage.mockReset();
@@ -136,5 +181,96 @@ describe('reporting failures', () => {
     });
     expect(crashed).toBeNull();
     expect(captureException).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('phones (SE21): the same entry point reaches the member\'s phones through Expo', () => {
+  it('a member\'s browsers and phones are both sent to, and counted together', async () => {
+    sendNotification.mockResolvedValue({});
+    phones = { c1: [PHONE_1, PHONE_2] };
+    expoFetch.mockResolvedValue(expoAnswer([{ status: 'ok', id: 'a' }, { status: 'ok', id: 'b' }]));
+    const result = await sendPushToClient('c1', { title: 'New message from your coach', body: 'Hi', url: '/dashboard?open=messages', tag: 'chat-c1' });
+    expect(result).toEqual({ sent: 4, failed: 0, skipped: false, reasons: {} });
+    expect(expoFetch).toHaveBeenCalledTimes(1);
+    const [url, init] = expoFetch.mock.calls[0] as [string, { body: string; headers: Record<string, string> }];
+    expect(url).toBe('https://exp.host/--/api/v2/push/send');
+    const messages = JSON.parse(init.body);
+    expect(messages.map((m: { to: string }) => m.to)).toEqual([PHONE_1, PHONE_2]);
+    expect(messages[0]).toMatchObject({ title: 'New message from your coach', body: 'Hi', data: { url: '/dashboard?open=messages' } });
+    expect(init.headers.Authorization).toBeUndefined();
+  });
+
+  it('phones are sent to even while browser push is switched off (they need no VAPID keys)', async () => {
+    delete env.SUPPORT_EMAIL;
+    phones = { c1: [PHONE_1] };
+    expoFetch.mockResolvedValue(expoAnswer([{ status: 'ok', id: 'a' }]));
+    expect(await sendPushToClient('c1', { title: 't', body: 'b' })).toEqual({ sent: 1, failed: 0, skipped: false, reasons: {} });
+    expect(sendNotification).not.toHaveBeenCalled();
+  });
+
+  it('a phone Expo says is gone (DeviceNotRegistered) is removed for that member, and is not reported as a problem', async () => {
+    sendNotification.mockResolvedValue({});
+    phones = { c1: [PHONE_1, PHONE_2] };
+    expoFetch.mockResolvedValue(
+      expoAnswer([{ status: 'error', message: `"${PHONE_1}" is not a registered push notification recipient`, details: { error: 'DeviceNotRegistered' } }, { status: 'ok', id: 'b' }])
+    );
+    const result = await pushQuietly('chat', () => sendPushToClient('c1', { title: 't', body: 'b' }));
+    expect(result).toEqual({ sent: 3, failed: 1, skipped: false, reasons: { DeviceNotRegistered: 1 } });
+    expect(deletedPhones).toEqual([{ clientId: 'c1', tokens: [PHONE_1] }]);
+    expect(captureMessage).not.toHaveBeenCalled();
+    expect(JSON.stringify(result)).not.toContain('PushToken');
+  });
+
+  it('a phone failure never stops the browser send or throws, and is reported without a token', async () => {
+    sendNotification.mockResolvedValue({});
+    phones = { c1: [PHONE_1] };
+    expoFetch.mockRejectedValue(new TypeError('fetch failed'));
+    const result = await pushQuietly('credits added', () => sendPushToClient('c1', { title: 't', body: 'b' }));
+    expect(result).toEqual({ sent: 2, failed: 1, skipped: false, reasons: { network: 1 } });
+    expect(captureMessage).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(captureMessage.mock.calls)).not.toContain('PushToken');
+    expect(deletedPhones).toEqual([]);
+
+    expoFetch.mockResolvedValue({ ok: false, status: 429, json: async () => ({ errors: [{ code: 'TOO_MANY_REQUESTS' }] }) });
+    expect(await sendPushToClient('c1', { title: 't', body: 'b' })).toMatchObject({ sent: 2, failed: 1, reasons: { 'expo-429': 1 } });
+
+    phoneReadError = { message: 'db down' };
+    expect(await sendPushToClient('c1', { title: 't', body: 'b' })).toMatchObject({ sent: 2, failed: 1, reasons: { 'phone-lookup': 1 } });
+  });
+
+  it('when the browser read fails the phones still go, and pushQuietly reports it and never throws', async () => {
+    phones = { c1: [PHONE_1] };
+    expoFetch.mockResolvedValue(expoAnswer([{ status: 'ok', id: 'a' }]));
+    webReadError = { message: 'db down' };
+    const result = await pushQuietly('chat', () => sendPushToClient('c1', { title: 't', body: 'b' }));
+    expect(result).toBeNull();
+    expect(captureException).toHaveBeenCalledTimes(1);
+    expect(expoFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('the member\'s setting: a phone with push turned off (its row removed) gets nothing, and Expo is not asked', async () => {
+    sendNotification.mockResolvedValue({});
+    phones = { c1: [] };
+    expect(await sendPushToClient('c1', { title: 't', body: 'b' })).toEqual({ sent: 2, failed: 0, skipped: false, reasons: {} });
+    expect(expoFetch).not.toHaveBeenCalled();
+    delete env.SUPPORT_EMAIL;
+    expect(await sendPushToClient('c1', { title: 't', body: 'b' })).toMatchObject({ sent: 0, skipped: true, reason: 'no-contact' });
+  });
+
+  it('a coach gets browser push only (the phone app is for members)', async () => {
+    sendNotification.mockResolvedValue({});
+    phones = { coach1: [PHONE_1] };
+    expect(await sendPushToCoach('coach1', { title: 't', body: 'b' })).toMatchObject({ sent: 2 });
+    expect(tablesRead).not.toContain('push_devices');
+    expect(expoFetch).not.toHaveBeenCalled();
+  });
+
+  it('sends the Expo access token when the owner sets one', async () => {
+    env.EXPO_ACCESS_TOKEN = 'expo-secret';
+    sendNotification.mockResolvedValue({});
+    phones = { c1: [PHONE_1] };
+    expoFetch.mockResolvedValue(expoAnswer([{ status: 'ok', id: 'a' }]));
+    await sendPushToClient('c1', { title: 't', body: 'b' });
+    expect((expoFetch.mock.calls[0] as [string, { headers: Record<string, string> }])[1].headers.Authorization).toBe('Bearer expo-secret');
   });
 });

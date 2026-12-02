@@ -1,5 +1,6 @@
 // Push notifications to the phone app (via Expo's push service), kept pure so the web app's sender and the phone share one
-// set of rules and both can be tested. The sender is apps/web/lib/expoPush.ts; the phone's side is apps/mobile/src/lib/push.ts.
+// set of rules and both can be tested. The sender is the web's lib/expoPush.ts (its twin: keep the rules the same, its test checks);
+// the phone's side is apps/mobile/src/lib/push.ts.
 
 export const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
 // Expo accepts at most 100 messages per request.
@@ -78,6 +79,8 @@ const WEB_OPEN_TO_SCREEN: Record<string, string> = {
   book: '/classes',
   checkin: '/checkin',
   nutrition: '/food',
+  // "New programme" (lib/memberPush.ts on the web) opens the member's workouts.
+  training: '/workouts',
 };
 
 // Screens a notification may open when it names one directly.

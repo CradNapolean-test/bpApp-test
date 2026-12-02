@@ -15,8 +15,9 @@ import { DEFAULT_TIMEZONE } from '@/lib/utils/dates';
 //
 // Never twice for the same booking: each due booking is first claimed in session_reminders (migration 0160; the booking id is its primary
 // key, so a second claim, from a later run or one running at the same time, adds nothing), and only the bookings this run claimed are
-// pushed. If the claim fails nothing is pushed. While push is switched off (no VAPID keys, lib/push.ts) nothing is claimed either, so the
-// table only holds reminders that were really attempted. Members who turned reminders off are left out: client_profiles.
+// pushed. If the claim fails nothing is pushed. A claimed reminder goes to the member's browsers (when the VAPID keys are set) and to their
+// phones (Expo, which needs no keys: SE21), so it is claimed even while browser push is off. Members who turned reminders off are left
+// out: client_profiles.
 // notifications_enabled, the "Reminders" switch in Account ("Check-ins, booked classes and birthday wishes"), which the check-in and
 // birthday pushes follow too. The pushes about something the coach did (plan ready, programme, credits, lib/memberNotify.ts) do not.
 
@@ -41,16 +42,15 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
+  // Browsers need the VAPID keys; the phone app is reached through Expo's push service, which needs none (lib/push.ts, SE21). So the job
+  // runs either way, and its record says when browser push is off (then only phones are reminded).
   const push = checkPushConfig({
     VAPID_PUBLIC_KEY: process.env.VAPID_PUBLIC_KEY,
     VAPID_PRIVATE_KEY: process.env.VAPID_PRIVATE_KEY,
     VAPID_SUBJECT: process.env.VAPID_SUBJECT,
     SUPPORT_EMAIL: process.env.SUPPORT_EMAIL,
   });
-  if (!push.ok) {
-    await recordJobRun('session-reminders', true, `push is off (${push.reason}): nothing sent`);
-    return NextResponse.json({ due: 0, sent: 0, skipped: push.reason });
-  }
+  const webOff = push.ok ? '' : ` (browser push off: ${push.reason}; phones only)`;
 
   const admin = createAdminClient();
   const now = new Date();
@@ -151,7 +151,7 @@ export async function GET(request: Request) {
     .delete()
     .lt('sent_at', new Date(now.getTime() - KEEP_DAYS * 24 * 60 * 60 * 1000).toISOString());
 
-  const detail = `${run.due} due, ${claimed} newly claimed, ${sent} pushes sent, ${failed} failed`;
+  const detail = `${run.due} due, ${claimed} newly claimed, ${sent} pushes sent, ${failed} failed${webOff}`;
   await recordJobRun('session-reminders', !(failed > 0 && sent === 0), detail);
   return NextResponse.json({ due: run.due, claimed, sent, failed });
 }
