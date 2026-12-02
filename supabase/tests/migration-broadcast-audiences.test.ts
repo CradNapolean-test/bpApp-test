@@ -221,6 +221,7 @@ describe('migration 0180', () => {
       ['communication_recipients', '0130'],
       ['create_communication', '0160'],
       ['send_due_communications', '0160'],
+      ['register_push_device', '0113'],
     ] as const) {
       const before = bodyMd5(bodyIn(name, from));
       const after = bodyMd5(latest(name).body);
@@ -233,10 +234,20 @@ describe('migration 0180', () => {
     // The expected live bodies, as 0160's AFTER and the coordinator recorded them.
     expect(guard).toContain('e428390440a2329b9fc8d28635bdc974');
     expect(guard).toContain('b1e2515386a5649c8db9cd57c7daefb8');
-    for (const name of ['broadcast_audience_match', 'broadcast_audience_counts']) {
+    for (const name of ['broadcast_audience_match', 'broadcast_audience_counts', 'member_push_tokens']) {
       expect(guard, name).toContain(bodyMd5(latest(name).body));
       expect(raw, `${name} header`).toContain(bodyMd5(latest(name).body));
     }
+  });
+
+  it('adds its two columns only if they are missing, and stops when auth.sessions cannot be read', () => {
+    expect(sql).toMatch(/alter table public\.scheduled_communications add column if not exists email_recipients uuid\[\];/);
+    expect(sql).toMatch(/alter table public\.push_devices add column if not exists session_id uuid;/);
+    const guard = /do \$guard\$([\s\S]*?)\$guard\$/.exec(sql)?.[1] ?? '';
+    expect(guard).toContain("if to_regclass('auth.sessions') is null or not has_table_privilege('auth.sessions', 'select') then");
+    // The columns come before the functions that write them.
+    expect(sql.indexOf('add column if not exists email_recipients')).toBeLessThan(sql.indexOf('create or replace function public.create_communication'));
+    expect(sql.indexOf('add column if not exists session_id')).toBeLessThan(sql.indexOf('create or replace function public.register_push_device'));
   });
 
   it('can be run twice: the check is dropped before it is added, and every function is create or replace', () => {
@@ -294,11 +305,16 @@ describe('the SQL rules are the copy\'s', () => {
     expect(now).toContain("(p_target not in ('gym', 'gym_plan_ended', 'gym_plan_ending', 'gym_not_booked') or exists (select 1 from profiles c where c.id = v_client and c.coach_id = auth.uid()))");
     // The recipients list (for the email) is filled before the D21 test, so the email still reaches everyone in the audience.
     expect(now.indexOf('v_recipients := v_recipients || v_client')).toBeLessThan(now.indexOf("p_target not in ('gym'"));
-    // Apart from those two lines, the body is 0160's.
+    // A narrower audience is sent once (weekly, the same members would get it every week), and its email list is kept.
+    expect(now).toContain("if coalesce(p_repeat, 'none') = 'weekly' and p_target in ('my_plan_ended', 'my_plan_ending', 'my_not_booked', 'gym_plan_ended', 'gym_plan_ending', 'gym_not_booked') then raise exception 'A message to a narrower audience is sent once: it cannot repeat every week';");
+    expect(now).toContain("update scheduled_communications set sent_at = now(), email_recipients = case when p_target in ('my_plan_ended', 'my_plan_ending', 'my_not_booked', 'gym_plan_ended', 'gym_plan_ending', 'gym_not_booked') and p_channel in ('email', 'both') then v_recipients end where id = v_id;");
+    // Apart from those lines, the body is 0160's.
     const strip = (b: string) =>
       b
         .replace(/if p_target not in \([^)]*\) then raise exception 'Unknown audience';/, '')
-        .replace(/and \(p_target (?:<> 'gym'|not in \([^)]*\)) or exists/, 'and (X or exists');
+        .replace(/and \(p_target (?:<> 'gym'|not in \([^)]*\)) or exists/, 'and (X or exists')
+        .replace(/ if coalesce\(p_repeat, 'none'\) = 'weekly' and p_target in \([^)]*\) then raise exception '[^']*'; end if;/, '')
+        .replace(/update scheduled_communications set sent_at = now\(\), email_recipients = case [^;]* end where id = v_id;/, 'update scheduled_communications set sent_at = now() where id = v_id;');
     expect(strip(now)).toBe(strip(was));
     expect(access(latest('create_communication'))).toEqual({ anon: false, authenticated: true });
   });
@@ -307,7 +323,13 @@ describe('the SQL rules are the copy\'s', () => {
     const was = bodyIn('send_due_communications', '0160').replace(/--.*$/gm, '').replace(/\s+/g, ' ');
     const now = code('send_due_communications');
     expect(now).toContain("where v_comm.target_type not in ('gym', 'all_clients', 'gym_plan_ended', 'gym_plan_ending', 'gym_not_booked') or exists (select 1 from profiles c where c.id = r.id and c.coach_id = v_comm.coach_id)");
-    expect(now.replace(/where v_comm\.target_type not in \([^)]*\)/, 'X')).toBe(was.replace(/where v_comm\.target_type not in \([^)]*\)/, 'X'));
+    // A narrower one-off send keeps who it reached, worked out by the same function, for the email pass and any retry.
+    expect(now).toContain("update scheduled_communications set sent_at = now(), email_recipients = case when v_comm.target_type in ('my_plan_ended', 'my_plan_ending', 'my_not_booked', 'gym_plan_ended', 'gym_plan_ending', 'gym_not_booked') and v_comm.channel in ('email', 'both') then array(select r.id from public.communication_recipients(v_comm.gym_id, v_comm.coach_id, v_comm.target_type, v_comm.target_group_id) as r(id)) end where id = v_comm.id;");
+    const strip = (b: string) =>
+      b
+        .replace(/where v_comm\.target_type not in \([^)]*\)/, 'X')
+        .replace(/update scheduled_communications set sent_at = now\(\), email_recipients = case [\s\S]*? end where id = v_comm\.id;/, 'update scheduled_communications set sent_at = now() where id = v_comm.id;');
+    expect(strip(now)).toBe(strip(was));
     expect(access(latest('send_due_communications'))).toEqual({ anon: false, authenticated: false });
   });
 
@@ -348,5 +370,43 @@ describe('who can call what', () => {
     expect(myGym).toContain("select gym_id from profiles where id = auth.uid() and role = 'coach';");
     expect(code('create_communication')).toContain("if v_gym is null or auth.uid() is null then raise exception 'Only a coach can send broadcasts';");
     expect(code('broadcast_audience_counts')).toContain("if v_gym is null or v_me is null then raise exception 'Only a coach can send broadcasts';");
+  });
+});
+
+describe('phones only while their sign-in lives (SE21)', () => {
+  it('register_push_device is 0113\'s with the session kept; its checks are unchanged', () => {
+    const was = bodyIn('register_push_device', '0113').replace(/--.*$/gm, '').replace(/\s+/g, ' ');
+    const now = code('register_push_device');
+    for (const check of [
+      "if v_me is null then raise exception 'Not authorized'; end if;",
+      "if v_role is distinct from 'client' then raise exception 'Only members can register a phone for push notifications'; end if;",
+      "if p_platform is null or p_platform not in ('ios', 'android') then raise exception 'The platform must be ios or android'; end if;",
+      'delete from push_devices where expo_token = p_token and client_id <> v_me;',
+    ]) {
+      expect(was, check).toContain(check);
+      expect(now, check).toContain(check);
+    }
+    expect(now).toContain("v_session uuid := case when (auth.jwt() ->> 'session_id') ~");
+    expect(now).toContain('insert into push_devices (client_id, expo_token, platform, device_name, session_id)');
+    expect(now).toContain('session_id = excluded.session_id,');
+    const strip = (b: string) =>
+      b
+        .replace(/ v_session uuid := case [^;]*;/, '')
+        .replace('insert into push_devices (client_id, expo_token, platform, device_name, session_id)', 'insert into push_devices (client_id, expo_token, platform, device_name)')
+        .replace(", v_session)", ')')
+        .replace(' session_id = excluded.session_id,', '');
+    expect(strip(now)).toBe(strip(was));
+    expect(access(latest('register_push_device'))).toEqual({ anon: false, authenticated: true });
+  });
+
+  it('member_push_tokens gives only the member\'s phones whose sign-in session still exists, and only to the server', () => {
+    const fn = latest('member_push_tokens');
+    expect(fn.file).toMatch(/^0180_/);
+    expect(fn.securityDefiner).toBe(true);
+    expect(fn.searchPath).toBe('public');
+    expect(access(fn)).toEqual({ anon: false, authenticated: false });
+    const body = code('member_push_tokens');
+    expect(body).toContain('where d.client_id = p_member and d.session_id is not null and exists (select 1 from auth.sessions s where s.id = d.session_id and s.user_id = p_member)');
+    expect(body).not.toMatch(/insert|update|delete/i);
   });
 });

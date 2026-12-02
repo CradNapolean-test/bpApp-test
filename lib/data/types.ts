@@ -898,7 +898,20 @@ export interface ScheduledCommunicationRow {
   coach_id: string;
   gym_id: string;
   message: string;
-  target_type: 'group' | 'all_clients' | 'my_clients' | 'gym';
+  // RO11 (migration 0180): "my members" or "the whole gym" narrowed to members whose plan ended, whose plan is ending, or who have not booked.
+  target_type:
+    | 'group'
+    | 'all_clients'
+    | 'my_clients'
+    | 'gym'
+    | 'my_plan_ended'
+    | 'my_plan_ending'
+    | 'my_not_booked'
+    | 'gym_plan_ended'
+    | 'gym_plan_ending'
+    | 'gym_not_booked';
+  // RO11: who a narrower audience's email went to, kept when it was sent (null otherwise).
+  email_recipients?: string[] | null;
   target_group_id: string | null;
   send_at: string;
   sent_at: string | null;

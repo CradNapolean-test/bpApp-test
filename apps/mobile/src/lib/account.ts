@@ -117,7 +117,15 @@ export function useDeleteMyAccount() {
         accessToken: data.session?.access_token,
         confirmation,
       });
-      if (!result.ok) throw new Error(result.error);
+      if (!result.ok) {
+        // The server no longer accepts this sign-in. Most likely the account was deleted and the answer was lost on the way (a dropped
+        // connection): the phone must not stay signed in to an account that is gone, so it signs out, which also clears what it kept.
+        if (result.signInAgain) {
+          await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
+          throw new Error('Your account may already be deleted. Sign in again to check.');
+        }
+        throw new Error(result.error);
+      }
       // The account is gone: sign out on this phone only (the server has already ended the login). SessionProvider then clears
       // everything of the member's that was kept on the phone (cached screens, drafts, writes waiting to be sent, the push token).
       await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);

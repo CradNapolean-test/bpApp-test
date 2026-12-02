@@ -219,7 +219,7 @@ export function BroadcastsPane({
       if (!ok) return;
     }
     const sendAt = timing === 'now' ? new Date().toISOString() : (scheduleIso as string);
-    const isRepeat = timing === 'later' && repeat;
+    const isRepeat = timing === 'later' && repeat && !filter;
     await run(
       async () => {
         const res = await composeCommunication({ message: message.trim(), target, filter, groupId, sendAt, channel, repeat: isRepeat ? 'weekly' : 'none', expectedGymId: gymId });
@@ -406,7 +406,9 @@ export function BroadcastsPane({
               Messages are sent once a day, not at the minute you choose: this one {nextRunLabel(new Date(), scheduleIso ? new Date(scheduleIso) : undefined)}.
             </p>
           )}
-          {timing === 'later' && (
+          {/* A narrower audience is sent once (RO11): weekly, the same members would get it week after week. */}
+          {timing === 'later' && filter && <p className="text-xs text-zinc-500">A message to a narrower audience is sent once, not every week.</p>}
+          {timing === 'later' && !filter && (
             <label className="flex items-center gap-2.5 pt-1 text-sm text-zinc-700 dark:text-zinc-300">
               <input type="checkbox" checked={repeat} onChange={(e) => setRepeat(e.target.checked)} />
               {weekday ? `Repeat every ${weekday} at this time` : 'Repeat every week at this time'}
@@ -416,10 +418,10 @@ export function BroadcastsPane({
 
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs text-zinc-500">
-            {reachLine({ target, channel, reach, repeat: timing === 'later' && repeat, gymName: gymLabel, filter, scheduled: timing === 'later' })}
+            {reachLine({ target, channel, reach, repeat: timing === 'later' && repeat && !filter, gymName: gymLabel, filter, scheduled: timing === 'later' })}
           </p>
           <button type="submit" disabled={!canSubmit} className="inline-flex h-11 items-center rounded-xl bg-accent px-5 text-sm font-extrabold text-accent-foreground disabled:opacity-50">
-            {timing === 'now' ? 'Send now' : repeat ? 'Start repeating' : 'Schedule'}
+            {timing === 'now' ? 'Send now' : repeat && !filter ? 'Start repeating' : 'Schedule'}
           </button>
         </div>
       </form>

@@ -50,6 +50,8 @@ export async function composeCommunication(input: {
   }
   if (input.target !== 'my_clients' && input.target !== 'gym' && input.target !== 'group') return fail({ message: 'Choose who it goes to' });
   if (input.filter != null && (input.target === 'group' || !isAudienceFilter(input.filter))) return fail({ message: 'Choose who it goes to' });
+  // The database refuses it too (migration 0180): weekly, the same members would get it week after week.
+  if (input.filter != null && input.repeat === 'weekly') return fail({ message: 'A message to a narrower audience is sent once: it cannot repeat every week' });
   const supabase = await createClient();
   const stale = await checkActiveGym(supabase, input.expectedGymId);
   if (stale) return stale;

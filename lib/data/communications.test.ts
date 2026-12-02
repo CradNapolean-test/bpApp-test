@@ -56,9 +56,10 @@ describe('composeCommunication with a narrower audience (RO11)', () => {
     ]);
   });
 
-  it('refuses a rule on a group, an unknown rule or an unknown scope before asking the database', async () => {
+  it('refuses a rule on a group, an unknown rule, an unknown scope, or a weekly repeat of a narrower audience, before asking the database', async () => {
     database(sent);
     for (const input of [
+      { target: 'gym' as const, filter: 'not_booked' as const, repeat: 'weekly' as const },
       { target: 'group' as const, groupId: 'g1', filter: 'plan_ended' as const },
       { target: 'gym' as const, filter: 'everyone' as never },
       { target: 'gym_plan_ended' as never },

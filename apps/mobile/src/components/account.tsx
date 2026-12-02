@@ -6,7 +6,7 @@ import { DELETE_CONFIRM_WORD, isDeleteConfirmed } from '@ballistic/shared/utils/
 
 import { AppText, Button, Card, ConfirmSheet, ListGroup, ListRow, SectionLabel, Segmented, TextField } from '@/components/ui';
 import { newPasswordProblem } from '@/lib/currentPassword';
-import { canDeleteAccountInApp, useChangeEmail, useChangePassword, useDeleteMyAccount, useSaveTheme } from '@/lib/account';
+import { canDeleteAccountInApp, useChangeEmail, useChangePassword, useDeleteMyAccount, useSaveTheme, useUpdateProfileSetting } from '@/lib/account';
 import { spacing, useTheme } from '@/theme';
 
 // The member's avatar in the black band: a teal rounded square with their initials (web MemberHeader `lead`).
@@ -171,11 +171,13 @@ export function ChangeEmailForm({ currentEmail }: { currentEmail: string }) {
 // (no EXPO_PUBLIC_WEB_URL) keeps the old flow: the member asks, and the coach handles it.
 export function DeletionCard({ requested, busy, error, onRequest, onCancel }: { requested: boolean; busy: boolean; error: string | null; onRequest: () => void; onCancel: () => void }) {
   if (!canDeleteAccountInApp) return <DeletionRequestCard requested={requested} busy={busy} error={error} onRequest={onRequest} onCancel={onCancel} />;
-  return <DeleteNowCard requested={requested} cancelBusy={busy} onCancelRequest={onCancel} />;
+  return <DeleteNowCard requested={requested} />;
 }
 
-function DeleteNowCard({ requested, cancelBusy, onCancelRequest }: { requested: boolean; cancelBusy: boolean; onCancelRequest: () => void }) {
+function DeleteNowCard({ requested }: { requested: boolean }) {
   const del = useDeleteMyAccount();
+  // Its own save, so a failed "Cancel request" says so here, next to the button.
+  const cancel = useUpdateProfileSetting();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
   const [confirming, setConfirming] = useState(false);
@@ -190,7 +192,7 @@ function DeleteNowCard({ requested, cancelBusy, onCancelRequest }: { requested: 
         <>
           <AppText variant="small" color="muted">You asked your coach to delete your account. You can delete it yourself now, or cancel that request.</AppText>
           <View style={{ flexDirection: 'row' }}>
-            <Button title="Cancel request" variant="secondary" onPress={onCancelRequest} loading={cancelBusy} disabled={del.isPending} />
+            <Button title="Cancel request" variant="secondary" onPress={() => cancel.mutate({ deletion_requested_at: null })} loading={cancel.isPending} disabled={del.isPending} />
           </View>
         </>
       ) : null}
@@ -212,6 +214,7 @@ function DeleteNowCard({ requested, cancelBusy, onCancelRequest }: { requested: 
           />
         </View>
       )}
+      {cancel.isError ? <AppText variant="small" color="danger">Could not cancel the request: {cancel.error.message}</AppText> : null}
       {del.isError ? <AppText variant="small" color="danger">{del.error.message}</AppText> : null}
       {confirming ? (
         <ConfirmSheet

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { buildExpoMessages, EXPO_PUSH_URL, inBatches, isExpoPushToken, PUSH_BODY_MAX, sendExpoPush, summariseTickets } from './expoPush';
+import { buildExpoMessages, EXPO_MAX_IN_FLIGHT, EXPO_PUSH_URL, inBatches, isExpoPushToken, PUSH_BODY_MAX, sendExpoPush, summariseTickets } from './expoPush';
 
 // The first four blocks are the same cases as packages/shared/src/utils/expoPush.test.ts: the web's sender and the phone share these rules.
 const T1 = 'ExponentPushToken[abcdefghij1234567890]';
@@ -76,6 +76,8 @@ const token = (i: number) => `ExponentPushToken[device${String(i).padStart(6, '0
 const okTickets = (n: number) => Array.from({ length: n }, (_, i) => ({ status: 'ok', id: `r${i}` }));
 const reply = (status: number, body: unknown) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
 type Init = { method: string; headers: Record<string, string>; body: string; signal?: AbortSignal };
+// The pause before a retry, made instant here.
+const sleep = async () => {};
 
 describe('sendExpoPush', () => {
   it('posts to Expo in batches of at most 100, one request after another', async () => {
@@ -118,7 +120,7 @@ describe('sendExpoPush', () => {
   });
 
   it('counts a refused request, a network failure and a timeout as failed, forgets nothing, and never throws', async () => {
-    expect(await sendExpoPush([T1, T2], { title: 't', body: 'b' }, { fetch: async () => reply(429, { errors: [{ code: 'TOO_MANY_REQUESTS' }] }) })).toEqual({
+    expect(await sendExpoPush([T1, T2], { title: 't', body: 'b' }, { fetch: async () => reply(429, { errors: [{ code: 'TOO_MANY_REQUESTS' }] }), sleep })).toEqual({
       sent: 0,
       failed: 2,
       deadTokens: [],
@@ -143,11 +145,46 @@ describe('sendExpoPush', () => {
     let call = 0;
     const fetch = async (_url: string, init: Init) => {
       call += 1;
-      if (call === 1) return reply(503, null);
+      if (call === 1) return reply(500, null);
       return reply(200, { data: okTickets((JSON.parse(init.body) as unknown[]).length) });
     };
-    const r = await sendExpoPush(Array.from({ length: 150 }, (_, i) => token(i)), { title: 't', body: 'b' }, { fetch });
-    expect(r).toMatchObject({ sent: 50, failed: 100, reasons: { 'expo-503': 100 } });
+    const r = await sendExpoPush(Array.from({ length: 150 }, (_, i) => token(i)), { title: 't', body: 'b' }, { fetch, sleep });
+    expect(r).toMatchObject({ sent: 50, failed: 100, reasons: { 'expo-500': 100 } });
+  });
+
+  it('"too many requests" or "unavailable" is tried again after a pause, twice at most', async () => {
+    const pauses: number[] = [];
+    const wait = async (ms: number) => {
+      pauses.push(ms);
+    };
+    const answers = [reply(429, null), reply(503, null), reply(200, { data: okTickets(1) })];
+    const fetch = vi.fn(async () => answers.shift() ?? reply(200, { data: okTickets(1) }));
+    expect(await sendExpoPush([T1], { title: 't', body: 'b' }, { fetch, sleep: wait })).toEqual({ sent: 1, failed: 0, deadTokens: [], reasons: {} });
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(pauses).toEqual([1000, 2000]);
+
+    const busy = vi.fn(async () => reply(429, null));
+    expect(await sendExpoPush([T1], { title: 't', body: 'b' }, { fetch: busy, sleep })).toEqual({ sent: 0, failed: 1, deadTokens: [], reasons: { 'expo-429': 1 } });
+    expect(busy).toHaveBeenCalledTimes(3);
+
+    const broken = vi.fn(async () => reply(400, null));
+    await sendExpoPush([T1], { title: 't', body: 'b' }, { fetch: broken, sleep });
+    expect(broken).toHaveBeenCalledTimes(1);
+  });
+
+  it(`never has more than ${EXPO_MAX_IN_FLIGHT} requests at Expo at once, however many members are told at the same time`, async () => {
+    let inFlight = 0;
+    let most = 0;
+    const fetch = async () => {
+      inFlight += 1;
+      most = Math.max(most, inFlight);
+      await new Promise((r) => setTimeout(r, 2));
+      inFlight -= 1;
+      return reply(200, { data: okTickets(1) });
+    };
+    const results = await Promise.all(Array.from({ length: 40 }, (_, i) => sendExpoPush([token(i)], { title: 't', body: 'b' }, { fetch, sleep })));
+    expect(results.every((r) => r.sent === 1)).toBe(true);
+    expect(most).toBe(EXPO_MAX_IN_FLIGHT);
   });
 
   it('sends the Expo access token only when one is set', async () => {

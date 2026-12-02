@@ -12,6 +12,8 @@ export async function pushMemberOfCoachMessage(clientId: string, preview: string
     sendPushToClient(clientId, {
       title: 'New message from your coach',
       body: preview.length > 120 ? `${preview.slice(0, 117)}...` : preview,
+      // The phone shows who it is from, not what it says (lib/push.ts, phoneBody).
+      phoneBody: 'Open the app to read it.',
       url: '/dashboard?open=messages',
       tag: `chat-${clientId}`,
     })

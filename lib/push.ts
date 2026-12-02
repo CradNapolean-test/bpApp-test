@@ -24,6 +24,10 @@ import { sendExpoPush } from '@/lib/expoPush';
 export interface PushPayload {
   title: string;
   body: string;
+  // What a PHONE shows instead of `body`, when the body carries someone's own words (a coach's message, their feedback). Browser push is
+  // end-to-end encrypted to the browser; Expo's service and Apple's and Google's behind it are not, so a phone notification says who it
+  // is from and the words stay in the app (as the privacy page says).
+  phoneBody?: string;
   url?: string;
   // A phone replaces an earlier notification with the same tag instead of stacking them (public/sw.js must pass it to showNotification).
   tag?: string;
@@ -103,19 +107,26 @@ async function sendWebPush(profileId: string, payload: PushPayload): Promise<Pus
   return { sent, failed, skipped: false, reasons };
 }
 
-// The member's phones (SE21): every Expo token in push_devices for them (register_push_device keeps at most 5), sent through Expo's push
-// service in batches of at most 100. A token Expo reports as DeviceNotRegistered (the app was removed, or its notifications turned off in
-// the phone's settings) is deleted, so it is not tried again. Never throws: a failed read or send is counted as a failure.
+// "The database does not have this function": migration 0180 is not applied yet. Phones are then simply not sent to.
+const isMissingFunction = (error: { code?: string; message?: string }) =>
+  error.code === 'PGRST202' || error.code === '42883' || /could not find the function/i.test(error.message ?? '');
+
+// The member's phones (SE21): the Expo tokens member_push_tokens (migration 0180) gives, which are only phones registered under a sign-in
+// session that still exists (a phone its member signed out of, even offline or from the web, is left out). register_push_device keeps at
+// most 5. Sent through Expo's push service (lib/expoPush.ts). A token Expo reports as DeviceNotRegistered (the app was removed, or its
+// notifications turned off in the phone's settings) is deleted, so it is not tried again. Never throws: a failed read or send is counted
+// as a failure.
 async function sendPhonePush(clientId: string, payload: PushPayload): Promise<PushSendResult> {
   const none: PushSendResult = { sent: 0, failed: 0, skipped: false, reasons: {} };
   try {
     const admin = createAdminClient();
-    const { data, error } = await admin.from('push_devices').select('expo_token').eq('client_id', clientId);
-    if (error) return { ...none, failed: 1, reasons: { 'phone-lookup': 1 } };
-    const tokens = ((data ?? []) as { expo_token: string | null }[]).map((d) => d.expo_token).filter((t): t is string => !!t);
+    const { data, error } = await admin.rpc('member_push_tokens', { p_member: clientId });
+    if (error) return isMissingFunction(error) ? none : { ...none, failed: 1, reasons: { 'phone-lookup': 1 } };
+    const tokens = ((Array.isArray(data) ? data : []) as unknown[]).filter((t): t is string => typeof t === 'string' && t.length > 0);
     if (tokens.length === 0) return none;
 
-    const result = await sendExpoPush(tokens, payload, { fetch: (url, init) => fetch(url, init), accessToken: process.env.EXPO_ACCESS_TOKEN });
+    const phonePayload = { title: payload.title, body: payload.phoneBody ?? payload.body, url: payload.url };
+    const result = await sendExpoPush(tokens, phonePayload, { fetch: (url, init) => fetch(url, init), accessToken: process.env.EXPO_ACCESS_TOKEN });
     if (result.deadTokens.length > 0) {
       // Only this member's rows: a token is unique, but the delete is kept to the member it was read for.
       await admin.from('push_devices').delete().eq('client_id', clientId).in('expo_token', result.deadTokens);

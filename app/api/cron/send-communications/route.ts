@@ -14,6 +14,9 @@ import { isMissingColumnError } from '@/lib/onboarding';
 // Email (CM1): a broadcast is stamped as emailed only when at least one email really went. When none did, the row keeps why and how many
 // attempts were made, and the next daily run tries again (up to MAX_EMAIL_ATTEMPTS, and only for broadcasts under three days old). A
 // broadcast that was half sent is never re-sent: that would email the people who already got it a second time.
+//
+// A narrower audience (RO11: plan ended, plan ending, not booked; migration 0180) is emailed the list the database kept when it was sent
+// (email_recipients), so its email, and a retry on a later day, reach the people the message reached, not whoever matches on the day.
 export async function GET(request: Request) {
   // Refuses everyone when the secret is not set (lib/cronAuth.ts), instead of accepting "Bearer undefined".
   if (!isAuthorizedCron(request)) {
@@ -36,17 +39,18 @@ export async function GET(request: Request) {
   // sent_at once a row is "due") and not yet emailed.
   const cutoff = new Date(Date.now() - EMAIL_RETRY_WINDOW_MS).toISOString();
   const columns = 'id, coach_id, gym_id, message, target_type, target_group_id, sent_at, email_sent_at';
-  const query = (withAttempts: boolean) =>
+  const query = (withAttempts: boolean, withKept: boolean) =>
     admin
       .from('scheduled_communications')
-      .select(withAttempts ? `${columns}, email_attempts` : columns)
+      .select(`${columns}${withAttempts ? ', email_attempts' : ''}${withKept ? ', email_recipients' : ''}`)
       .in('channel', ['email', 'both'])
       .is('email_sent_at', null)
       .not('sent_at', 'is', null)
       .gte('sent_at', cutoff);
-  let found = await query(true);
-  // Before migration 0139 there is no attempts column: read without it rather than stop.
-  if (found.error && isMissingColumnError(found.error, 'email_attempts')) found = await query(false);
+  let found = await query(true, true);
+  // Before migration 0180 there is no kept list, and before 0139 no attempts column: read without them rather than stop.
+  if (found.error && isMissingColumnError(found.error, 'email_recipients')) found = await query(true, false);
+  if (found.error && isMissingColumnError(found.error, 'email_attempts')) found = await query(false, false);
   if (found.error) {
     await recordJobRun('send-communications', false, `email pass failed: ${found.error.message}`);
     return NextResponse.json({ messagesSent: data, error: found.error.message }, { status: 500 });
@@ -62,6 +66,7 @@ export async function GET(request: Request) {
     sent_at: string;
     email_sent_at: string | null;
     email_attempts?: number | null;
+    email_recipients?: string[] | null;
   }[]).filter((row) => shouldRetryEmail(row, now));
 
   // Replies go to the coach who made the broadcast.
@@ -73,13 +78,17 @@ export async function GET(request: Request) {
   let emailsFailed = 0;
   let notConfigured = 0;
   for (const comm of dueEmails) {
-    // Same recipient list the in-app messages used (the coach's clients, the whole gym, or a group).
-    const { data: recipientIds } = await admin.rpc('communication_recipients', {
-      p_gym: comm.gym_id,
-      p_coach: comm.coach_id,
-      p_target: comm.target_type,
-      p_group: comm.target_group_id,
-    });
+    // A narrower audience's kept list; otherwise the same recipient list the in-app messages used (the coach's clients, the whole gym, or
+    // a group).
+    const kept = Array.isArray(comm.email_recipients) ? comm.email_recipients : null;
+    const { data: recipientIds } = kept
+      ? { data: kept }
+      : await admin.rpc('communication_recipients', {
+          p_gym: comm.gym_id,
+          p_coach: comm.coach_id,
+          p_target: comm.target_type,
+          p_group: comm.target_group_id,
+        });
     const clientIds = (recipientIds ?? []) as string[];
     if (clientIds.length === 0) {
       await recordEmailOutcome(admin, comm.id, { sent: 0, failed: 0, skipped: false }, comm.email_attempts ?? 0);

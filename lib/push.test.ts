@@ -11,14 +11,19 @@ vi.mock('@sentry/nextjs', () => ({ captureMessage: (...a: unknown[]) => captureM
 
 let subscriptions: { endpoint: string; p256dh: string; auth: string }[] = [];
 const deletedEndpoints: string[] = [];
-// The member's phones (push_devices, SE21), by member id.
+// The member's phones (SE21), by member id: what member_push_tokens (migration 0180) answers, which is only phones whose sign-in is live.
 let phones: Record<string, string[]> = {};
-let phoneReadError: { message: string } | null = null;
+let phoneReadError: { message: string; code?: string } | null = null;
 let webReadError: { message: string } | null = null;
 const deletedPhones: { clientId: string; tokens: string[] }[] = [];
 const tablesRead: string[] = [];
 vi.mock('@/lib/supabase/admin', () => ({
   createAdminClient: () => ({
+    rpc: async (name: string, args: { p_member: string }) => {
+      tablesRead.push(name);
+      if (name !== 'member_push_tokens') return { data: null, error: { message: `unexpected ${name}` } };
+      return phoneReadError ? { data: null, error: phoneReadError } : { data: phones[args.p_member] ?? [], error: null };
+    },
     from: (table: string) => {
       if (table === 'push_devices') {
         return {
@@ -261,7 +266,7 @@ describe('phones (SE21): the same entry point reaches the member\'s phones throu
     sendNotification.mockResolvedValue({});
     phones = { coach1: [PHONE_1] };
     expect(await sendPushToCoach('coach1', { title: 't', body: 'b' })).toMatchObject({ sent: 2 });
-    expect(tablesRead).not.toContain('push_devices');
+    expect(tablesRead).not.toContain('member_push_tokens');
     expect(expoFetch).not.toHaveBeenCalled();
   });
 
@@ -272,5 +277,27 @@ describe('phones (SE21): the same entry point reaches the member\'s phones throu
     expoFetch.mockResolvedValue(expoAnswer([{ status: 'ok', id: 'a' }]));
     await sendPushToClient('c1', { title: 't', body: 'b' });
     expect((expoFetch.mock.calls[0] as [string, { headers: Record<string, string> }])[1].headers.Authorization).toBe('Bearer expo-secret');
+  });
+});
+
+describe('phones (SE21): privacy and the order of applying', () => {
+  it('a phone shows who a message is from, not what it says, when the caller gives a phone body; the browser gets the text', async () => {
+    sendNotification.mockResolvedValue({});
+    phones = { c1: [PHONE_1] };
+    expoFetch.mockResolvedValue(expoAnswer([{ status: 'ok', id: 'a' }]));
+    await sendPushToClient('c1', { title: 'New message from your coach', body: 'See you at 6, bring your belt', phoneBody: 'Open the app to read it.', url: '/dashboard?open=messages' });
+    const phoneMessage = JSON.parse((expoFetch.mock.calls[0] as [string, { body: string }])[1].body)[0];
+    expect(phoneMessage).toMatchObject({ title: 'New message from your coach', body: 'Open the app to read it.' });
+    expect(JSON.stringify(phoneMessage)).not.toContain('belt');
+    expect(JSON.parse(sendNotification.mock.calls[0][1] as string).body).toBe('See you at 6, bring your belt');
+  });
+
+  it('before migration 0180 (no member_push_tokens) no phone is sent to, quietly, and browsers are as before', async () => {
+    sendNotification.mockResolvedValue({});
+    phoneReadError = { message: 'Could not find the function public.member_push_tokens(p_member) in the schema cache', code: 'PGRST202' };
+    const result = await pushQuietly('chat', () => sendPushToClient('c1', { title: 't', body: 'b' }));
+    expect(result).toEqual({ sent: 2, failed: 0, skipped: false, reasons: {} });
+    expect(expoFetch).not.toHaveBeenCalled();
+    expect(captureMessage).not.toHaveBeenCalled();
   });
 });

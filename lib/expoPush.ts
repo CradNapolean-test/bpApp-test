@@ -18,6 +18,12 @@ export const PUSH_TITLE_MAX = 80;
 export const PUSH_BODY_MAX = 200;
 // A slow push service must not hold up the caller for long (every caller runs it after its own work, but a job sends many).
 export const EXPO_TIMEOUT_MS = 10_000;
+// A job that tells many members at once (reminders, a cancelled class, birthdays) sends one request per member, all at the same time. At
+// most this many go to Expo at once from this server (the same as Expo's own SDK), which keeps a big gym well under Expo's 600 a second.
+export const EXPO_MAX_IN_FLIGHT = 6;
+// "Too many requests" or "unavailable" is tried again, after a pause, this many times.
+export const EXPO_RETRIES = 2;
+const RETRY_STATUSES = new Set([429, 503]);
 
 // Same shape the database insists on (migration 0113): ExponentPushToken[...] with a plain id inside.
 export function isExpoPushToken(value: unknown): value is string {
@@ -98,6 +104,24 @@ type FetchLike = (url: string, init: { method: string; headers: Record<string, s
   json: () => Promise<unknown>;
 }>;
 
+// The cap on requests in flight, shared by every send from this server process.
+let inFlight = 0;
+const waiting: (() => void)[] = [];
+async function acquire(): Promise<void> {
+  if (inFlight < EXPO_MAX_IN_FLIGHT) {
+    inFlight += 1;
+    return;
+  }
+  await new Promise<void>((resolve) => waiting.push(resolve));
+}
+function release() {
+  const next = waiting.shift();
+  if (next) next(); // the slot passes straight to the next request
+  else inFlight -= 1;
+}
+
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 const add = (reasons: Record<string, number>, key: string, n = 1) => {
   reasons[key] = (reasons[key] ?? 0) + n;
 };
@@ -115,13 +139,14 @@ function ticketReasons(tickets: unknown, count: number, reasons: Record<string, 
   }
 }
 
-// Sends one notification to each token, at most 100 to a request, one request after another. Never throws.
+// Sends one notification to each token, at most 100 to a request, one request after another, at most EXPO_MAX_IN_FLIGHT requests at
+// once across the server, and a request Expo answers with 429 or 503 tried again after a pause (1 s, then 2 s). Never throws.
 // `accessToken` is the optional Expo access token (EXPO_ACCESS_TOKEN), needed only when "enhanced security for push notifications" is
 // switched on for the Expo project.
 export async function sendExpoPush(
   tokens: string[],
   payload: PushPayload,
-  deps: { fetch: FetchLike; accessToken?: string | null; timeoutMs?: number }
+  deps: { fetch: FetchLike; accessToken?: string | null; timeoutMs?: number; sleep?: (ms: number) => Promise<void> }
 ): Promise<ExpoSendResult> {
   const messages = buildExpoMessages(tokens, payload);
   const result: ExpoSendResult = { sent: 0, failed: 0, deadTokens: [], reasons: {} };
@@ -129,12 +154,29 @@ export async function sendExpoPush(
   const accessToken = deps.accessToken?.trim();
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
 
-  for (const batch of inBatches(messages)) {
-    const batchTokens = batch.map((m) => m.to);
+  const sleep = deps.sleep ?? pause;
+  // One request, inside the cap, with its own time limit.
+  const post = async (body: string) => {
+    await acquire();
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), deps.timeoutMs ?? EXPO_TIMEOUT_MS);
     try {
-      const res = await deps.fetch(EXPO_PUSH_URL, { method: 'POST', headers, body: JSON.stringify(batch), signal: controller.signal });
+      return await deps.fetch(EXPO_PUSH_URL, { method: 'POST', headers, body, signal: controller.signal });
+    } finally {
+      clearTimeout(timer);
+      release();
+    }
+  };
+
+  for (const batch of inBatches(messages)) {
+    const batchTokens = batch.map((m) => m.to);
+    const body = JSON.stringify(batch);
+    try {
+      let res = await post(body);
+      for (let attempt = 1; attempt <= EXPO_RETRIES && RETRY_STATUSES.has(res.status); attempt += 1) {
+        await sleep(1000 * attempt);
+        res = await post(body);
+      }
       if (!res.ok) {
         result.failed += batch.length;
         add(result.reasons, `expo-${res.status}`, batch.length);
@@ -149,8 +191,6 @@ export async function sendExpoPush(
     } catch {
       result.failed += batch.length;
       add(result.reasons, 'network', batch.length);
-    } finally {
-      clearTimeout(timer);
     }
   }
   return result;
