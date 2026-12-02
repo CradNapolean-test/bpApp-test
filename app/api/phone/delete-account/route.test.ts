@@ -14,8 +14,12 @@ const removedFiles: string[] = [];
 const emails: unknown[] = [];
 let deleteError: { message: string } | null = null;
 let clientHeaders: Record<string, string> = {};
+// What the auth server answers instead of a user, when set (a network failure, the server busy, the account gone...).
+let authFailure: { name: string; status?: number; code?: string; message: string } | null = null;
 
 vi.mock('@supabase/supabase-js', () => ({
+  isAuthApiError: (e: { name?: string } | null) => e?.name === 'AuthApiError',
+  isAuthSessionMissingError: (e: { name?: string } | null) => e?.name === 'AuthSessionMissingError',
   createClient: (_url: string, _key: string, options: { global?: { headers?: Record<string, string> } }) => {
     clientHeaders = options.global?.headers ?? {};
     // Row level security as the token's owner: they read only their own profile.
@@ -38,7 +42,11 @@ vi.mock('@supabase/supabase-js', () => ({
     return {
       auth: {
         getUser: async (token: string) =>
-          TOKENS[token] ? { data: { user: TOKENS[token] }, error: null } : { data: { user: null }, error: { message: 'invalid JWT' } },
+          authFailure
+            ? { data: { user: null }, error: authFailure }
+            : TOKENS[token]
+              ? { data: { user: TOKENS[token] }, error: null }
+              : { data: { user: null }, error: { name: 'AuthApiError', status: 403, code: 'bad_jwt', message: 'invalid JWT' } },
       },
       from: query,
       rpc: async () => ({ data: 'coach@example.com', error: null }),
@@ -92,6 +100,7 @@ beforeEach(() => {
   emails.length = 0;
   deleteError = null;
   clientHeaders = {};
+  authFailure = null;
   captureException.mockReset();
   process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://project.example.supabase.co';
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon-key';
@@ -122,8 +131,38 @@ describe('POST /api/phone/delete-account', () => {
     for (const headers of cases) {
       const res = await call(headers, { confirmation: 'DELETE' });
       expect(res.status).toBe(401);
-      expect(await res.json()).toEqual({ ok: false, error: 'Please sign in again' });
+      expect(await res.json()).toEqual({ ok: false, error: 'Your sign-in has ended. Sign in again.' });
     }
+    expect(deletedLogins).toEqual([]);
+  });
+
+  it('a failure that says nothing about the sign-in (no connection, the auth server down or busy) is "try again", never "sign in again"', async () => {
+    for (const failure of [
+      { name: 'AuthRetryableFetchError', status: 0, message: 'fetch failed' },
+      { name: 'AuthRetryableFetchError', status: 503, message: 'unavailable' },
+      { name: 'AuthApiError', status: 429, code: 'over_request_rate_limit', message: 'slow down' },
+      { name: 'AuthUnknownError', message: 'bad answer' },
+    ]) {
+      authFailure = failure;
+      const res = await call({ Authorization: 'Bearer token.member-a' }, { confirmation: 'DELETE' });
+      expect(res.status).toBe(503);
+      expect(await res.json()).toEqual({ ok: false, error: "Couldn't reach the server. Try again." });
+    }
+    expect(deletedLogins).toEqual([]);
+  });
+
+  it('a session that has ended (signed out everywhere, revoked) is "sign in again", not "try again"', async () => {
+    authFailure = { name: 'AuthSessionMissingError', status: 400, message: 'Auth session missing!' };
+    const res = await call({ Authorization: 'Bearer token.member-a' }, { confirmation: 'DELETE' });
+    expect(res.status).toBe(401);
+    expect(deletedLogins).toEqual([]);
+  });
+
+  it('an account the auth server no longer has is "gone" (410), so the phone can sign out without claiming anything else', async () => {
+    authFailure = { name: 'AuthApiError', status: 403, code: 'user_not_found', message: 'User from sub claim in JWT does not exist' };
+    const res = await call({ Authorization: 'Bearer token.member-a' }, { confirmation: 'DELETE' });
+    expect(res.status).toBe(410);
+    expect(await res.json()).toEqual({ ok: false, error: 'This account no longer exists.', gone: true });
     expect(deletedLogins).toEqual([]);
   });
 

@@ -4,7 +4,7 @@
 
 const SECRET_HEADERS = new Set(['authorization', 'cookie', 'set-cookie', 'proxy-authorization', 'x-supabase-auth', 'apikey']);
 
-type WithRequest = { request?: { headers?: Record<string, unknown>; cookies?: unknown } | undefined };
+type WithRequest = { request?: { headers?: Record<string, unknown>; cookies?: unknown; data?: unknown; url?: string } | undefined };
 
 export function scrubSecretHeaders<T extends WithRequest>(event: T): T {
   const request = event?.request;
@@ -15,5 +15,7 @@ export function scrubSecretHeaders<T extends WithRequest>(event: T): T {
     }
   }
   if ('cookies' in request) delete request.cookies;
+  // The phone's routes take a push token and a session id (forget-push) or a confirm word in the body: never sent on.
+  if (typeof request.url === 'string' && request.url.includes('/api/phone/') && 'data' in request) delete request.data;
   return event;
 }

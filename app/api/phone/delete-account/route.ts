@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { createClient as createSupabaseClient } from '@supabase/supabase-js';
+import { createClient as createSupabaseClient, isAuthApiError, isAuthSessionMissingError } from '@supabase/supabase-js';
 import * as Sentry from '@sentry/nextjs';
 import { deleteSignedInMember, DELETE_CONFIRM_MESSAGE, isDeleteConfirmed, ONLY_MEMBERS_MESSAGE } from '@/lib/deleteSignedInMember';
 
@@ -15,7 +15,25 @@ import { deleteSignedInMember, DELETE_CONFIRM_MESSAGE, isDeleteConfirmed, ONLY_M
 
 const MAX_TOKEN_LENGTH = 8192;
 
-function json(body: { ok: boolean; error?: string }, status: number) {
+const SIGN_IN_AGAIN = 'Your sign-in has ended. Sign in again.';
+const GONE = 'This account no longer exists.';
+const TRY_AGAIN = "Couldn't reach the server. Try again.";
+
+// What the auth server's answer about the token means. Only a token it really refuses (forged, expired, ended) is "sign in again", and
+// an account it no longer has is "gone". Anything else (no connection, the auth server down or busy, an answer that cannot be read) is
+// "try again": nothing about the member's sign-in is known, and nothing was deleted.
+type TokenVerdict = 'ok' | 'sign-in-again' | 'gone' | 'try-again';
+function verdict(error: unknown, hasUser: boolean): TokenVerdict {
+  if (!error) return hasUser ? 'ok' : 'sign-in-again';
+  // The session the token belongs to has ended (signed out everywhere, or revoked): auth-js reports the auth server's
+  // "session_not_found" as this, not as an AuthApiError.
+  if (isAuthSessionMissingError(error)) return 'sign-in-again';
+  if (!isAuthApiError(error)) return 'try-again';
+  if (error.code === 'user_not_found') return 'gone';
+  return [400, 401, 403, 404].includes(error.status ?? 0) ? 'sign-in-again' : 'try-again';
+}
+
+function json(body: { ok: boolean; error?: string; gone?: boolean }, status: number) {
   return NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 }
 
@@ -29,7 +47,7 @@ function bearerToken(header: string | null): string | null {
 export async function POST(request: Request) {
   try {
     const token = bearerToken(request.headers.get('authorization'));
-    if (!token) return json({ ok: false, error: 'Please sign in again' }, 401);
+    if (!token) return json({ ok: false, error: SIGN_IN_AGAIN }, 401);
 
     let body: unknown = null;
     try {
@@ -50,7 +68,10 @@ export async function POST(request: Request) {
       global: { headers: { Authorization: `Bearer ${token}` } },
     });
     const { data, error } = await supabase.auth.getUser(token);
-    if (error || !data.user) return json({ ok: false, error: 'Please sign in again' }, 401);
+    const answer = verdict(error, !!data?.user);
+    if (answer === 'sign-in-again') return json({ ok: false, error: SIGN_IN_AGAIN }, 401);
+    if (answer === 'gone') return json({ ok: false, error: GONE, gone: true }, 410);
+    if (answer === 'try-again' || !data?.user) return json({ ok: false, error: TRY_AGAIN }, 503);
 
     const result = await deleteSignedInMember(supabase, data.user, confirmation);
     if (result.ok) return json({ ok: true }, 200);

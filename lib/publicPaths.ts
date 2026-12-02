@@ -20,6 +20,10 @@ export const PUBLIC_PATHS: { path: string; why: string }[] = [
     path: '/api/phone/delete-account',
     why: "the phone app's Delete my account (SE21): the phone has no web session cookie, so it sends the member's own access token, which the route checks with the auth server itself",
   },
+  {
+    path: '/api/phone/forget-push',
+    why: "a phone signed out while offline finishes removing its push registration (SE21): it is signed out by then, so it proves the phone with its push token AND the session it registered under, and only that registration is removed",
+  },
 ];
 
 export function isPublicPath(pathname: string): boolean {

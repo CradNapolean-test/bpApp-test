@@ -44,7 +44,9 @@ describe('requestAccountDeletion (the phone\'s delete calls the server path)', (
     const fetch = vi.fn(async () => answer(200, { ok: true }));
     expect(await requestAccountDeletion({ fetch, webUrl: 'https://app.example.com', accessToken: TOKEN, confirmation: 'yes' })).toMatchObject({ ok: false, error: 'Type DELETE to confirm' });
     expect(await requestAccountDeletion({ fetch, webUrl: null, accessToken: TOKEN, confirmation: 'DELETE' })).toMatchObject({ ok: false, error: expect.stringMatching(/cannot delete accounts/) });
-    expect(await requestAccountDeletion({ fetch, webUrl: 'https://app.example.com', accessToken: null, confirmation: 'DELETE' })).toMatchObject({ ok: false, signInAgain: true });
+    // No token in hand (it could not be refreshed offline): nothing is known about the sign-in, so it is "try again", not "sign in again".
+    const noToken = await requestAccountDeletion({ fetch, webUrl: 'https://app.example.com', accessToken: null, confirmation: 'DELETE' });
+    expect(noToken).toEqual({ ok: false, error: "Couldn't reach the server. Check your connection and try again." });
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -54,8 +56,14 @@ describe('requestAccountDeletion (the phone\'s delete calls the server path)', (
     expect(await run(200, { ok: false, error: 'Only member accounts can be deleted here.' })).toEqual({ ok: false, error: 'Only member accounts can be deleted here.' });
     expect(await run(200, 'ok')).toMatchObject({ ok: false });
     expect(await run(403, { ok: false, error: 'Only member accounts can be deleted here. Ask the gym to remove this account.' })).toMatchObject({ ok: false, error: /Only member accounts/ });
-    expect(await run(401, { ok: false, error: 'x' })).toEqual({ ok: false, error: 'Please sign in again', signInAgain: true });
+    expect(await run(401, { ok: false, error: 'x' })).toEqual({ ok: false, error: 'Your sign-in has ended. Sign in again, then delete your account.', signInAgain: true });
+    expect(await run(410, { ok: false, gone: true })).toEqual({ ok: false, error: 'This account no longer exists.', gone: true });
+    for (const busy of [503, 502, 504, 429]) {
+      expect(await run(busy, { ok: false, error: "Couldn't reach the server. Try again." })).toEqual({ ok: false, error: "Couldn't reach the server. Check your connection and try again." });
+    }
     expect(await run(500, null)).toMatchObject({ ok: false, error: /Could not delete your account/ });
+    // Only a 401 or a 410 says anything about the account: nothing else asks the app to sign out.
+    for (const status of [400, 403, 500, 503]) expect(await run(status, null)).not.toHaveProperty('signInAgain');
   });
 
   it('a network failure or a timeout is said plainly and never thrown', async () => {
@@ -67,7 +75,7 @@ describe('requestAccountDeletion (the phone\'s delete calls the server path)', (
       accessToken: TOKEN,
       confirmation: 'DELETE',
     });
-    expect(offline).toEqual({ ok: false, error: 'Could not reach the server. Check your connection and try again.' });
+    expect(offline).toEqual({ ok: false, error: "Couldn't reach the server. Check your connection and try again." });
 
     const slow = await requestAccountDeletion({
       fetch: (_url, init) =>
@@ -79,7 +87,7 @@ describe('requestAccountDeletion (the phone\'s delete calls the server path)', (
       confirmation: 'DELETE',
       timeoutMs: 10,
     });
-    expect(slow).toMatchObject({ ok: false, error: /Could not reach the server/ });
+    expect(slow).toMatchObject({ ok: false, error: /Couldn't reach the server/ });
   });
 
   it('never puts the token in what it answers', async () => {

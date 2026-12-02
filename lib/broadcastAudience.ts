@@ -85,6 +85,19 @@ export function parseFilterCounts(raw: unknown): FilterCounts | null {
   return out;
 }
 
+// The send-communications job's second line of defence for a kept email list (migration 0181 makes sure only the send functions write
+// it): of the people a list names, only members in that audience's scope count. "My members" narrowed: the broadcast coach's own
+// members; "the whole gym" narrowed: members of the broadcast's gym. Anything else (not a narrower audience, or not a member) is dropped.
+export function inKeptScope(
+  target: string,
+  broadcast: { coachId: string; gymId: string },
+  person: { role: string | null; coachId: string | null; gymId: string | null }
+): boolean {
+  const parsed = parseBroadcastTarget(target);
+  if (!parsed?.filter || person.role !== 'client') return false;
+  return parsed.scope === 'my_clients' ? person.coachId === broadcast.coachId : person.gymId === broadcast.gymId;
+}
+
 // The history line's audience: "Their own clients" stays as it is today; a narrower one adds its rule.
 export function storedTargetLabel(target: string, groupName: string | null): string {
   const parsed = parseBroadcastTarget(target);

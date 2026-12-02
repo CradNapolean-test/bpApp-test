@@ -118,12 +118,10 @@ export function useDeleteMyAccount() {
         confirmation,
       });
       if (!result.ok) {
-        // The server no longer accepts this sign-in. Most likely the account was deleted and the answer was lost on the way (a dropped
-        // connection): the phone must not stay signed in to an account that is gone, so it signs out, which also clears what it kept.
-        if (result.signInAgain) {
-          await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
-          throw new Error('Your account may already be deleted. Sign in again to check.');
-        }
+        // The server refused this sign-in (401), or says the account no longer exists (410: most likely an earlier try deleted it and
+        // its answer was lost). Either way the phone must not stay signed in to it: it signs out, which also clears what it kept. A
+        // failure that says nothing about the account (offline, the server busy) leaves the member signed in to try again.
+        if (result.signInAgain || result.gone) await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
         throw new Error(result.error);
       }
       // The account is gone: sign out on this phone only (the server has already ended the login). SessionProvider then clears

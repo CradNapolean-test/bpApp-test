@@ -16,6 +16,7 @@ describe('isPublicPath', () => {
 
   it("lets the phone app reach its delete route, which checks the member's token itself (SE21), and nothing else under /api/phone", () => {
     expect(isPublicPath('/api/phone/delete-account')).toBe(true);
+    expect(isPublicPath('/api/phone/forget-push')).toBe(true);
     expect(isPublicPath('/api/phone')).toBe(false);
     expect(isPublicPath('/api/phone/other')).toBe(false);
     expect(isPublicPath('/api/phone/delete-accounts')).toBe(false);

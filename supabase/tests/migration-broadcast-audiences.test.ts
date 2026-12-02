@@ -224,8 +224,9 @@ describe('migration 0180', () => {
       ['register_push_device', '0113'],
     ] as const) {
       const before = bodyMd5(bodyIn(name, from));
-      const after = bodyMd5(latest(name).body);
-      expect(latest(name).file, name).toMatch(/^0180_/);
+      // 0180's own body (0181 redefines communication_recipients later; see migration-broadcast-email-guard.test.ts).
+      const after = bodyMd5(bodyIn(name, '0180'));
+      expect(latest(name).file, name).toMatch(name === 'communication_recipients' ? /^0181_/ : /^0180_/);
       expect(guard, `${name} before`).toContain(before);
       expect(guard, `${name} after`).toContain(after);
       expect(raw, `${name} header`).toContain(before);

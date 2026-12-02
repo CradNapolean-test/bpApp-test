@@ -31,10 +31,13 @@ export function classCancelPayload(input: {
   reason?: string | null;
 }): PushPayload {
   const reason = input.reason?.trim();
-  const tail = `${input.refunded ? '; your credit was refunded' : ''}.${reason ? ` ${reason.length > 80 ? `${reason.slice(0, 77)}...` : reason}` : ''}`;
+  const said = `${sessionLabel(input.className, input.date, input.startTime)} is cancelled${input.refunded ? '; your credit was refunded' : ''}.`;
   return {
     title: 'Class cancelled',
-    body: `${sessionLabel(input.className, input.date, input.startTime)} is cancelled${tail}`,
+    body: reason ? `${said} ${reason.length > 80 ? `${reason.slice(0, 77)}...` : reason}` : said,
+    // The coach's reason is their own words: a phone notification goes through Expo, Apple and Google unencrypted, so it leaves the
+    // reason out (the member reads it in the app). lib/push.ts, phoneBody.
+    ...(reason ? { phoneBody: `${said} Open the app for the details.` } : {}),
     url: '/dashboard?open=book',
     // A second cancellation of the same session (say, with a reason added) replaces the first on the phone.
     tag: `class-cancelled-${input.date}-${input.className}`.slice(0, 80),

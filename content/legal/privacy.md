@@ -1,7 +1,7 @@
 ---
 title: Privacy Policy
-version: 0.3-draft
-updated: 2026-11-20
+version: 0.4-draft
+updated: 2026-12-02
 status: draft
 ---
 
@@ -66,6 +66,7 @@ Your coach, or an administrator at your gym, can create a link that sets a new p
 - **Resend:** the emails the app sends, once switched on.
 - **Sentry:** error reports, with personal details removed where we can.
 - **Browser and phone notification services (Apple, Google, Mozilla):** deliver notifications. The notification says who a message is from, not what it says.
+- **Expo:** passes notifications on to the phone app (through Apple and Google). It sees each phone notification's title and text, and the code that addresses your phone. A message from your coach, their feedback, or the reason a class was cancelled is not in it: the notification says to open the app.
 - **Open Food Facts:** barcode look-ups. Only the barcode number is sent.
 - **YouTube and Vimeo:** videos you choose to play. They may set their own cookies.
 

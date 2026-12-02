@@ -6,6 +6,7 @@ import { EMAIL_RETRY_WINDOW_MS, shouldRetryEmail } from '@/lib/emailOutcome';
 import { recordEmailOutcome } from '@/lib/emailRecord';
 import { recordJobRun } from '@/lib/jobRuns';
 import { isMissingColumnError } from '@/lib/onboarding';
+import { inKeptScope, parseBroadcastTarget } from '@/lib/broadcastAudience';
 
 // Triggered daily by Vercel Cron (see vercel.json). Only processes scheduled_communications
 // rows whose send_at has passed -- "send now" broadcasts never reach this function at all,
@@ -17,6 +18,8 @@ import { isMissingColumnError } from '@/lib/onboarding';
 //
 // A narrower audience (RO11: plan ended, plan ending, not booked; migration 0180) is emailed the list the database kept when it was sent
 // (email_recipients), so its email, and a retry on a later day, reach the people the message reached, not whoever matches on the day.
+// Only the send functions can write that list (migration 0181); as a second line of defence, only members in that audience's scope are
+// emailed from it (inKeptScope: the coach's own members, or the broadcast's gym's), and a list on any other broadcast is ignored.
 export async function GET(request: Request) {
   // Refuses everyone when the secret is not set (lib/cronAuth.ts), instead of accepting "Bearer undefined".
   if (!isAuthorizedCron(request)) {
@@ -80,7 +83,7 @@ export async function GET(request: Request) {
   for (const comm of dueEmails) {
     // A narrower audience's kept list; otherwise the same recipient list the in-app messages used (the coach's clients, the whole gym, or
     // a group).
-    const kept = Array.isArray(comm.email_recipients) ? comm.email_recipients : null;
+    const kept = Array.isArray(comm.email_recipients) && parseBroadcastTarget(comm.target_type)?.filter ? comm.email_recipients : null;
     const { data: recipientIds } = kept
       ? { data: kept }
       : await admin.rpc('communication_recipients', {
@@ -97,11 +100,20 @@ export async function GET(request: Request) {
 
     const { data: recipients } = await admin
       .from('profiles')
-      .select('id, email, client_profiles(name, email_notifications_enabled)')
+      .select('id, email, role, coach_id, gym_id, client_profiles(name, email_notifications_enabled)')
       .in('id', clientIds);
     // Opted-out clients are skipped, not just muted -- same shape as notifications_enabled's
     // existing gate on send_checkin_reminders.
     const optedIn = (recipients ?? [])
+      .filter(
+        (r) =>
+          !kept ||
+          inKeptScope(comm.target_type, { coachId: comm.coach_id, gymId: comm.gym_id }, {
+            role: (r.role as string | null) ?? null,
+            coachId: (r.coach_id as string | null) ?? null,
+            gymId: (r.gym_id as string | null) ?? null,
+          })
+      )
       .map((r) => {
         const profile = Array.isArray(r.client_profiles) ? r.client_profiles[0] : r.client_profiles;
         return { id: r.id as string, email: r.email as string, name: (profile?.name as string | null) ?? null, on: profile?.email_notifications_enabled ?? true };

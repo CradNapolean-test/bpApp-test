@@ -112,7 +112,9 @@ const isMissingFunction = (error: { code?: string; message?: string }) =>
   error.code === 'PGRST202' || error.code === '42883' || /could not find the function/i.test(error.message ?? '');
 
 // The member's phones (SE21): the Expo tokens member_push_tokens (migration 0180) gives, which are only phones registered under a sign-in
-// session that still exists (a phone its member signed out of, even offline or from the web, is left out). register_push_device keeps at
+// session that still exists. A sign-out on the phone that reaches the server removes its registration, and signing out everywhere (as the
+// web's sign-out does) ends its session, so either leaves it out. A phone signed out while OFFLINE keeps both until it is next opened
+// online, when the app finishes the removal (app/api/phone/forget-push); until then it is still sent to. register_push_device keeps at
 // most 5. Sent through Expo's push service (lib/expoPush.ts). A token Expo reports as DeviceNotRegistered (the app was removed, or its
 // notifications turned off in the phone's settings) is deleted, so it is not tried again. Never throws: a failed read or send is counted
 // as a failure.

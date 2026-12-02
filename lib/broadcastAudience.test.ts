@@ -3,6 +3,7 @@ import {
   AUDIENCE_FILTERS,
   broadcastTargetValue,
   filterTimingNote,
+  inKeptScope,
   isAudienceFilter,
   parseBroadcastTarget,
   parseFilterCounts,
@@ -78,5 +79,25 @@ describe('wording', () => {
     const text = [...AUDIENCE_FILTERS.flatMap((f) => [f.label, f.hint]), filterTimingNote(true), filterTimingNote(false)].join(' ');
     expect(text).not.toMatch(/client/i);
     expect(storedTargetLabel('my_not_booked', null)).not.toMatch(/client/i);
+  });
+});
+
+describe('inKeptScope (the job\'s second line of defence for a kept email list)', () => {
+  const broadcast = { coachId: 'coach-1', gymId: 'gym-1' };
+  const member = (coachId: string | null, gymId: string | null, role = 'client') => ({ role, coachId, gymId });
+
+  it('"my members" narrowed: the broadcast coach\'s own members, at any gym', () => {
+    expect(inKeptScope('my_plan_ended', broadcast, member('coach-1', 'gym-2'))).toBe(true);
+    expect(inKeptScope('my_plan_ended', broadcast, member('coach-2', 'gym-1'))).toBe(false);
+  });
+
+  it('"the whole gym" narrowed: members of the broadcast\'s gym, other coaches\' too', () => {
+    expect(inKeptScope('gym_not_booked', broadcast, member('coach-2', 'gym-1'))).toBe(true);
+    expect(inKeptScope('gym_not_booked', broadcast, member('coach-1', 'gym-2'))).toBe(false);
+  });
+
+  it('never a coach, and never for a broadcast that is not a narrower audience', () => {
+    expect(inKeptScope('gym_plan_ending', broadcast, member(null, 'gym-1', 'coach'))).toBe(false);
+    for (const target of ['gym', 'my_clients', 'group', 'all_clients', 'nonsense']) expect(inKeptScope(target, broadcast, member('coach-1', 'gym-1'))).toBe(false);
   });
 });

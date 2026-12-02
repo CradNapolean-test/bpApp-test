@@ -16,10 +16,10 @@ export function isDeleteConfirmed(text: string): boolean {
   return text.trim().toUpperCase() === DELETE_CONFIRM_WORD;
 }
 
-// The address of the web app's delete route, from the app's EXPO_PUBLIC_WEB_URL. Only https (or http on this computer, for
+// The address of one of the web app's routes, from the app's EXPO_PUBLIC_WEB_URL. Only https (or http on this computer, for
 // development), and nothing after the host but an optional path prefix. Null when it is missing or not an address: the app then
-// cannot delete accounts itself and says so.
-export function deleteAccountUrl(webUrl: string | null | undefined): string | null {
+// cannot reach the server for this, and says so (or falls back to what it did before).
+export function webApiUrl(webUrl: string | null | undefined, path: string): string | null {
   const raw = (webUrl ?? '').trim();
   if (!raw) return null;
   let url: URL;
@@ -31,10 +31,19 @@ export function deleteAccountUrl(webUrl: string | null | undefined): string | nu
   const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1';
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) return null;
   if (url.username || url.password || url.search || url.hash) return null;
-  return `${url.origin}${url.pathname.replace(/\/+$/, '')}${DELETE_ACCOUNT_PATH}`;
+  return `${url.origin}${url.pathname.replace(/\/+$/, '')}${path}`;
 }
 
-export type DeleteAccountResult = { ok: true } | { ok: false; error: string; signInAgain?: boolean };
+// The address of the web app's delete route.
+export function deleteAccountUrl(webUrl: string | null | undefined): string | null {
+  return webApiUrl(webUrl, DELETE_ACCOUNT_PATH);
+}
+
+// signInAgain: the server refused the sign-in itself (the app signs out). gone: the account no longer exists, most likely deleted by an
+// earlier try whose answer was lost (the app signs out). Neither is set for a failure that says nothing about the account.
+export type DeleteAccountResult = { ok: true } | { ok: false; error: string; signInAgain?: boolean; gone?: boolean };
+
+const TRY_AGAIN = "Couldn't reach the server. Check your connection and try again.";
 
 type FetchLike = (input: string, init: { method: string; headers: Record<string, string>; body: string; signal?: AbortSignal }) => Promise<{
   ok: boolean;
@@ -53,7 +62,8 @@ export async function requestAccountDeletion(input: {
   if (!isDeleteConfirmed(input.confirmation)) return { ok: false, error: `Type ${DELETE_CONFIRM_WORD} to confirm` };
   const url = deleteAccountUrl(input.webUrl);
   if (!url) return { ok: false, error: 'This version of the app cannot delete accounts. Delete it on the website, or ask your coach.' };
-  if (!input.accessToken) return { ok: false, error: 'Please sign in again', signInAgain: true };
+  // No token in hand (most likely it could not be refreshed offline): nothing is known about the sign-in, so this is not "sign in again".
+  if (!input.accessToken) return { ok: false, error: TRY_AGAIN };
 
   const controller = typeof AbortController === 'function' ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), input.timeoutMs ?? DELETE_TIMEOUT_MS) : null;
@@ -72,11 +82,13 @@ export async function requestAccountDeletion(input: {
     }
     const said = body && typeof body === 'object' && typeof (body as { error?: unknown }).error === 'string' ? (body as { error: string }).error : null;
     if (res.ok && body && typeof body === 'object' && (body as { ok?: unknown }).ok === true) return { ok: true };
-    if (res.status === 401) return { ok: false, error: 'Please sign in again', signInAgain: true };
+    if (res.status === 401) return { ok: false, error: 'Your sign-in has ended. Sign in again, then delete your account.', signInAgain: true };
+    if (res.status === 410) return { ok: false, error: 'This account no longer exists.', gone: true };
+    if (res.status === 503 || res.status === 502 || res.status === 504 || res.status === 429) return { ok: false, error: TRY_AGAIN };
     return { ok: false, error: said ?? 'Could not delete your account. Please try again, or contact the gym.' };
   } catch {
-    // Not "nothing was deleted": the answer may be what was lost. Trying again is safe either way (a deleted account's token is refused).
-    return { ok: false, error: 'Could not reach the server. Check your connection and try again.' };
+    // Not "nothing was deleted": the answer may be what was lost. Trying again is safe either way (a deleted account is reported as gone).
+    return { ok: false, error: TRY_AGAIN };
   } finally {
     if (timer) clearTimeout(timer);
   }

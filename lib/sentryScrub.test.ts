@@ -18,6 +18,13 @@ describe('scrubSecretHeaders (SE21: no token reaches Sentry)', () => {
     expect(scrubbed.message).toBe('boom');
   });
 
+  it('takes the request body off an event from a phone route (a push token and session id), and keeps other bodies', () => {
+    const phone = { request: { url: 'https://app.example.com/api/phone/forget-push', data: '{"token":"ExponentPushToken[x]","sessionId":"s"}' } };
+    expect('data' in scrubSecretHeaders(phone).request).toBe(false);
+    const other = { request: { url: 'https://app.example.com/api/join', data: '{"email":"x"}' } };
+    expect(scrubSecretHeaders(other).request.data).toBe('{"email":"x"}');
+  });
+
   it('leaves an event without a request alone', () => {
     const event: { message: string; request?: undefined } = { message: 'x' };
     expect(scrubSecretHeaders(event)).toEqual({ message: 'x' });
