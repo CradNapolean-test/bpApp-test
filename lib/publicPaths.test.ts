@@ -14,6 +14,13 @@ describe('isPublicPath', () => {
     expect(isPublicPath('/api/csp-report')).toBe(true);
   });
 
+  it("lets the phone app reach its delete route, which checks the member's token itself (SE21), and nothing else under /api/phone", () => {
+    expect(isPublicPath('/api/phone/delete-account')).toBe(true);
+    expect(isPublicPath('/api/phone')).toBe(false);
+    expect(isPublicPath('/api/phone/other')).toBe(false);
+    expect(isPublicPath('/api/phone/delete-accounts')).toBe(false);
+  });
+
   it('keeps what was public before public', () => {
     for (const p of ['/login', '/reset-password', '/join/abc123', '/api/join', '/api/version', '/api/cron/birthdays']) {
       expect(isPublicPath(p)).toBe(true);

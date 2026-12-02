@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { Pressable, Switch, View } from 'react-native';
 
 import { initialsOf, THEME_OPTIONS, validateNewEmail, type ThemePreference } from '@ballistic/shared/utils/account';
+import { DELETE_CONFIRM_WORD, isDeleteConfirmed } from '@ballistic/shared/utils/accountDeletion';
 
 import { AppText, Button, Card, ConfirmSheet, ListGroup, ListRow, SectionLabel, Segmented, TextField } from '@/components/ui';
 import { newPasswordProblem } from '@/lib/currentPassword';
-import { useChangeEmail, useChangePassword, useSaveTheme } from '@/lib/account';
+import { canDeleteAccountInApp, useChangeEmail, useChangePassword, useDeleteMyAccount, useSaveTheme } from '@/lib/account';
 import { spacing, useTheme } from '@/theme';
 
 // The member's avatar in the black band: a teal rounded square with their initials (web MemberHeader `lead`).
@@ -161,9 +162,76 @@ export function ChangeEmailForm({ currentEmail }: { currentEmail: string }) {
   );
 }
 
-// "Your coach will be notified and will handle deleting your account and data." The request is a flag on the profile; the
-// coach sees it on their side. It is not instant, and the card says so.
+// Delete my account (SE21): the same as the web's. The member types DELETE, confirms once more, and the account and everything of
+// theirs is deleted at once by the web app's server (lib/account.ts, useDeleteMyAccount); the phone then signs out. It does not cancel
+// a membership, and says so.
+//
+// A request from the old flow (a flag on the profile, deletion_requested_at, that the coach sees) can still be pending: the card says
+// so, and the member can delete the account themselves now or cancel the request. A build that cannot reach the server
+// (no EXPO_PUBLIC_WEB_URL) keeps the old flow: the member asks, and the coach handles it.
 export function DeletionCard({ requested, busy, error, onRequest, onCancel }: { requested: boolean; busy: boolean; error: string | null; onRequest: () => void; onCancel: () => void }) {
+  if (!canDeleteAccountInApp) return <DeletionRequestCard requested={requested} busy={busy} error={error} onRequest={onRequest} onCancel={onCancel} />;
+  return <DeleteNowCard requested={requested} cancelBusy={busy} onCancelRequest={onCancel} />;
+}
+
+function DeleteNowCard({ requested, cancelBusy, onCancelRequest }: { requested: boolean; cancelBusy: boolean; onCancelRequest: () => void }) {
+  const del = useDeleteMyAccount();
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState('');
+  const [confirming, setConfirming] = useState(false);
+  const typed = isDeleteConfirmed(text);
+  return (
+    <Card style={{ gap: spacing.sm }}>
+      <AppText style={{ fontWeight: '700' }}>Delete my account</AppText>
+      <AppText variant="small" color="muted">
+        This permanently deletes your profile, check-ins, food and training logs, photos, messages and booking history. It does not cancel your membership: call the gym to do that.
+      </AppText>
+      {requested ? (
+        <>
+          <AppText variant="small" color="muted">You asked your coach to delete your account. You can delete it yourself now, or cancel that request.</AppText>
+          <View style={{ flexDirection: 'row' }}>
+            <Button title="Cancel request" variant="secondary" onPress={onCancelRequest} loading={cancelBusy} disabled={del.isPending} />
+          </View>
+        </>
+      ) : null}
+      {!open ? (
+        <Button title="Delete my account" variant="secondary" onPress={() => setOpen(true)} disabled={del.isPending} />
+      ) : (
+        <View style={{ gap: spacing.sm }}>
+          <TextField label={`Type ${DELETE_CONFIRM_WORD} to confirm`} value={text} onChangeText={setText} autoCapitalize="characters" autoCorrect={false} autoComplete="off" />
+          <Button title="Delete everything" onPress={() => setConfirming(true)} disabled={!typed} loading={del.isPending} />
+          <Button
+            title="Cancel"
+            variant="secondary"
+            onPress={() => {
+              setOpen(false);
+              setText('');
+              del.reset();
+            }}
+            disabled={del.isPending}
+          />
+        </View>
+      )}
+      {del.isError ? <AppText variant="small" color="danger">{del.error.message}</AppText> : null}
+      {confirming ? (
+        <ConfirmSheet
+          title="Delete your account for good?"
+          body="Your profile, logs, photos, messages and booking history are deleted now. This cannot be undone."
+          confirmLabel="Delete everything"
+          onCancel={() => setConfirming(false)}
+          onConfirm={() => {
+            setConfirming(false);
+            del.mutate(text);
+          }}
+        />
+      ) : null}
+    </Card>
+  );
+}
+
+// The old flow, for a build that cannot reach the server: "Your coach will be notified and will handle deleting your account and data."
+// The request is a flag on the profile; the coach sees it on their side. It is not instant, and the card says so.
+function DeletionRequestCard({ requested, busy, error, onRequest, onCancel }: { requested: boolean; busy: boolean; error: string | null; onRequest: () => void; onCancel: () => void }) {
   const [confirming, setConfirming] = useState(false);
   return (
     <Card style={{ gap: spacing.sm }}>

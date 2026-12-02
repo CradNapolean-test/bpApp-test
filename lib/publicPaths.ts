@@ -16,6 +16,10 @@ export const PUBLIC_PATHS: { path: string; why: string }[] = [
   { path: '/legal', why: 'the Privacy Policy and Terms, which the sign-in and join pages link to and the join form says people agree to (H3)' },
   { path: '/unsubscribe', why: 'the link at the bottom of a broadcast email, opened signed out; a signed token says who it is (app/unsubscribe)' },
   { path: '/api/csp-report', why: 'browsers send Content-Security-Policy reports here with no session (app/api/csp-report)' },
+  {
+    path: '/api/phone/delete-account',
+    why: "the phone app's Delete my account (SE21): the phone has no web session cookie, so it sends the member's own access token, which the route checks with the auth server itself",
+  },
 ];
 
 export function isPublicPath(pathname: string): boolean {

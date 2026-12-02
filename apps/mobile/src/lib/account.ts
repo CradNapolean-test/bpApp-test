@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 
 import type { ClientProfileRow } from '@ballistic/shared/data/types';
 import type { ThemePreference } from '@ballistic/shared/utils/account';
+import { deleteAccountUrl, requestAccountDeletion } from '@ballistic/shared/utils/accountDeletion';
 
 import { requireCurrentPassword } from '@/lib/currentPassword';
 import { useSession } from '@/lib/session';
@@ -97,4 +98,29 @@ export function useThemeSync() {
   useEffect(() => {
     if (preference) setLocalThemePreference(preference);
   }, [preference]);
+}
+
+// ---------- deleting the account (SE21) ----------
+// The phone deletes the same way the web does: it asks the web app's server (app/api/phone/delete-account), sending the member's own
+// access token; the server deletes exactly that member, with the service-role key that never comes near this app. The server's address
+// is EXPO_PUBLIC_WEB_URL. A build without it cannot delete accounts itself, and the card falls back to asking the coach, as before.
+const WEB_URL = process.env.EXPO_PUBLIC_WEB_URL;
+export const canDeleteAccountInApp = deleteAccountUrl(WEB_URL) != null;
+
+export function useDeleteMyAccount() {
+  return useMutation({
+    mutationFn: async (confirmation: string) => {
+      const { data } = await supabase.auth.getSession();
+      const result = await requestAccountDeletion({
+        fetch: (url, init) => fetch(url, init),
+        webUrl: WEB_URL,
+        accessToken: data.session?.access_token,
+        confirmation,
+      });
+      if (!result.ok) throw new Error(result.error);
+      // The account is gone: sign out on this phone only (the server has already ended the login). SessionProvider then clears
+      // everything of the member's that was kept on the phone (cached screens, drafts, writes waiting to be sent, the push token).
+      await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
+    },
+  });
 }
