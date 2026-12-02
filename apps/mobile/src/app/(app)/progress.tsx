@@ -1,5 +1,5 @@
-import { useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
 import { isoDateInTz } from '@ballistic/shared/utils/dates';
@@ -34,15 +34,20 @@ export default function Progress() {
     ...(areas.scans ? [{ value: 'scans' as const, label: 'Body scans' }] : []),
   ];
   // A link can open a tab straight away ("Lifts and bests" opens Strength, TR12); one the member doesn't have falls back to the first.
-  // A screen already open and sent a new tab follows it too.
+  // The screen stays mounted between visits, so the tab asked for is followed and then cleared from the address (as chat's draft): the
+  // next "Lifts and bests" opens Strength again even if the member moved to another tab in between.
+  const router = useRouter();
   const params = useLocalSearchParams<{ tab?: string }>();
-  const wantedTab = typeof params.tab === 'string' ? (params.tab as Tab) : null;
+  const wantedTab = typeof params.tab === 'string' && params.tab ? (params.tab as Tab) : null;
   const [picked, setPicked] = useState<Tab | null>(wantedTab);
-  const [seenTab, setSeenTab] = useState<Tab | null>(wantedTab);
-  if (wantedTab !== seenTab) {
-    setSeenTab(wantedTab);
+  const [followed, setFollowed] = useState<Tab | null>(wantedTab);
+  if (wantedTab !== followed) {
+    setFollowed(wantedTab);
     if (wantedTab) setPicked(wantedTab);
   }
+  useEffect(() => {
+    if (wantedTab) router.setParams({ tab: undefined });
+  }, [wantedTab, router]);
   const tab = options.find((o) => o.value === picked)?.value ?? options[0]?.value;
 
   return (

@@ -138,14 +138,16 @@ export function useMyWaitlistPlaces(waitlistBookingIds: string[], enabled: boole
 // The member's credit history, newest first, 10 rows a page, without the weekly resets that changed nothing (BK24). The same query as
 // the web's getMyCreditActivity: one row more than a page is asked for, to know whether "Show more" has anything to show. The next page
 // starts after the rows on screen (appendCreditPage leaves out a row seen twice when a new one arrived in between).
+// The pages are kept under a key of their own ('credit-activity'): the released app kept plain lists of rows under 'credit-ledger' in the
+// cache saved on the phone (a week), and reading one of those as a page would break the screen.
 export type CreditPage = { rows: CreditsLedgerRow[]; hasMore: boolean };
 export function creditRowsShown(pages: readonly CreditPage[]): CreditsLedgerRow[] {
-  return pages.reduce<CreditsLedgerRow[]>((shown, page) => appendCreditPage(shown, page.rows), []);
+  return pages.reduce<CreditsLedgerRow[]>((shown, page) => (Array.isArray(page?.rows) ? appendCreditPage(shown, page.rows) : shown), []);
 }
 export function useCreditLedger() {
   const userId = useUserId();
   return useInfiniteQuery({
-    queryKey: ['credit-ledger', userId],
+    queryKey: ['credit-activity', userId],
     initialPageParam: 0,
     queryFn: async ({ pageParam }): Promise<CreditPage> => {
       const from = Math.max(0, Math.trunc(Number(pageParam) || 0));
@@ -168,10 +170,12 @@ export function useCreditLedger() {
 // When the member actually joined (RO15), as the web's Credits screen: the start of their earliest plan, or the day their account was
 // made (in their gym's time zone) when that is earlier or there is no plan. Null when neither can be read: nothing is shown then, rather
 // than the current plan's start, which was the number that moved.
-export function useMemberSince(gymId: string | null) {
+// `ready`: the member's gym is known (read once, in its time zone, rather than first in the default one and again).
+export function useMemberSince(gymId: string | null, ready: boolean) {
   const userId = useUserId();
   return useQuery({
     queryKey: ['member-since', userId, gymId],
+    enabled: ready,
     queryFn: async (): Promise<MemberSince> => {
       const [plans, account, gym] = await Promise.all([
         supabase.from('client_memberships').select('started_at').eq('client_id', userId).not('started_at', 'is', null).order('started_at').limit(1),
@@ -205,7 +209,7 @@ function useRefreshAfterBooking() {
     qc.invalidateQueries({ queryKey: ['schedule'] });
     qc.invalidateQueries({ queryKey: ['credits', userId] });
     qc.invalidateQueries({ queryKey: ['credit-buckets', userId] });
-    qc.invalidateQueries({ queryKey: ['credit-ledger', userId] });
+    qc.invalidateQueries({ queryKey: ['credit-activity', userId] });
     qc.invalidateQueries({ queryKey: ['session-credits', userId] });
     qc.invalidateQueries({ queryKey: ['waitlist-places', userId] });
   };

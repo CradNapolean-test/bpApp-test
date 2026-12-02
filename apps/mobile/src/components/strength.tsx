@@ -80,7 +80,14 @@ export function StrengthSection({ todayIso, tz }: { todayIso: string; tz: string
   }, [q.data, todayIso, tz]);
 
   if (q.isPending) return <ActivityIndicator color={t.accent} style={{ marginTop: spacing.lg }} />;
-  if (q.isError) return <AppText color="danger">Could not load your strength: {q.error.message}</AppText>;
+  if (q.isError) {
+    return (
+      <View style={{ gap: spacing.md }}>
+        <AppText color="danger">Could not load your strength: {q.error.message}</AppText>
+        <TestedMaxCard />
+      </View>
+    );
+  }
 
   if (options.length === 0 && series.length === 0) {
     return (

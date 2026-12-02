@@ -1,4 +1,4 @@
-import { Link, useRouter } from 'expo-router';
+import { Link } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Linking, Platform, ScrollView, Vibration, View } from 'react-native';
 
@@ -47,6 +47,7 @@ import { safeHttpUrl } from '@ballistic/shared/utils/education';
 
 import { Pressable } from '@/components/press';
 import { AppText, Button, Card, Chip, SheetFrame, SmallButton, TextField } from '@/components/ui';
+import { useExerciseLibrary, useRecordMax } from '@/lib/workouts';
 import { radius, spacing, useTheme } from '@/theme';
 
 // ---------- programme overview ----------
@@ -136,8 +137,8 @@ function buzz(): void {
 
 // The rest between sets (TR16), as the web's: a big count down with +30s and Skip, and a bar that empties over it. Times are kept as an
 // end time (shared restTimer), so a phone that slept through part of the rest shows the right time when it wakes. At the end the phone
-// buzzes, but only when the end is seen within 5 seconds of it (alertAtEnd): a phone unlocked minutes later stays quiet. No sound: the
-// app has no sound package yet. Mounted fresh after each set (key={timerKey} in LogSetForm).
+// buzzes, but only when the end is seen within 5 seconds of it (alertAtEnd): a phone unlocked minutes later stays quiet. No sound for
+// now (the owner's choice for this build; the web's is optional). Mounted fresh after each set (key={timerKey} in LogSetForm).
 function RestTimer({ seconds }: { seconds: number }) {
   const t = useTheme();
   const [state, setState] = useState<RestTimerState>(() => startRest(Date.now(), seconds));
@@ -170,10 +171,11 @@ function RestTimer({ seconds }: { seconds: number }) {
   const full = restFraction(state, now);
   return (
     <View accessibilityRole="timer" accessibilityLabel={`Rest between sets, ${formatRest(left)} left`} style={{ borderWidth: 1, borderColor: t.accentBorder, backgroundColor: t.accentSoft, borderRadius: radius.md, padding: 12, gap: 10 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm }}>
-        <View style={{ flexShrink: 1 }}>
+      {/* The count never breaks; on a narrow phone the buttons drop below it rather than squeeze it. */}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: spacing.sm, rowGap: spacing.sm }}>
+        <View style={{ flexShrink: 0 }}>
           <AppText color="accent" style={{ fontSize: 11, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6 }}>Rest</AppText>
-          <AppText style={{ fontSize: 32, lineHeight: 36, fontWeight: '900', fontVariant: ['tabular-nums'] }}>{formatRest(left)}</AppText>
+          <AppText numberOfLines={1} style={{ fontSize: 32, lineHeight: 36, fontWeight: '900', fontVariant: ['tabular-nums'] }}>{formatRest(left)}</AppText>
         </View>
         <View style={{ flexDirection: 'row', gap: spacing.sm, flexShrink: 0 }}>
           <Pressable
@@ -298,7 +300,11 @@ export function ExerciseCard({
   onEditSet: (log: WorkoutLogRow, index: number) => void;
 }) {
   const t = useTheme();
-  const router = useRouter();
+  // A % of 1RM lift with no tested max: the max is recorded right here (as the web's TR14), whether or not Strength is on for the member.
+  const [maxOpen, setMaxOpen] = useState(false);
+  const [maxNote, setMaxNote] = useState<string | null>(null);
+  const libraryQ = useExerciseLibrary(maxOpen);
+  const recordMax = useRecordMax();
   // Warm-up exercises are not logged one by one: the whole warm-up gets a single tick (WarmupTick).
   const isWarmup = exercise.section === 'warmup' && exercise.block_type === 'exercise';
   const isCircuit = exercise.block_type === 'circuit';
@@ -340,13 +346,13 @@ export function ExerciseCard({
           ) : null}
           {kg != null ? <AppText variant="small" color="muted">≈ {kg} kg</AppText> : null}
           {isPercent && kg == null ? (
-            // Tested maxes are recorded in Strength now (TR11).
-            <Pressable onPress={() => router.navigate({ pathname: '/progress', params: { tab: 'strength' } })} accessibilityRole="link" style={{ minHeight: 36, justifyContent: 'center' }}>
+            <Pressable onPress={() => { setMaxNote(null); recordMax.reset(); setMaxOpen(true); }} accessibilityRole="button" style={{ minHeight: 36, justifyContent: 'center' }}>
               <AppText variant="small" color="muted">
-                No tested max yet: <AppText variant="small" color="accent" style={{ fontWeight: '700' }}>record one in Strength</AppText> to see your target weight.
+                No tested max yet: <AppText variant="small" color="accent" style={{ fontWeight: '700' }}>record one</AppText> to see your target weight.
               </AppText>
             </Pressable>
           ) : null}
+          {maxNote ? <AppText variant="small" color="success" style={{ fontWeight: '600' }}>{maxNote}</AppText> : null}
         </View>
       </View>
 
@@ -374,6 +380,15 @@ export function ExerciseCard({
                 </Pressable>
               ))}
             </View>
+          ) : null}
+          {maxOpen ? (
+            <RecordMaxSheet
+              library={libraryQ.data ?? []}
+              saving={recordMax.isPending}
+              error={recordMax.error?.message ?? null}
+              onClose={() => setMaxOpen(false)}
+              onSave={(v) => recordMax.mutate(v, { onSuccess: () => { setMaxOpen(false); setMaxNote('Tested max recorded.'); } })}
+            />
           ) : null}
           <LogSetForm
             tracking={tracking}

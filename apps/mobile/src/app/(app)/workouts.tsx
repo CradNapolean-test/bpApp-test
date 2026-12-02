@@ -10,14 +10,14 @@ import { memberProgrammeNotice, programmeEnd } from '@ballistic/shared/utils/pro
 import { daysForWeek, summariseDays, weekNumbers } from '@ballistic/shared/utils/programOverview';
 import { chosenBlockKeys } from '@ballistic/shared/workoutSections';
 
-import { DayCard, WeekPills } from '@/components/workouts';
+import { DayCard, RecordMaxSheet, WeekPills } from '@/components/workouts';
 import { TrainingTabs } from '@/components/pagetabs';
 import { Pressable } from '@/components/press';
 import { CardsSkeleton } from '@/components/skeleton';
 import { AppText, Button, Card, Screen, ScrollScreen } from '@/components/ui';
 import { useScreenAccess } from '@/lib/screens';
 import { timezoneOf, useClientProfile, useNow } from '@/lib/today';
-import { useProgramOverview } from '@/lib/workouts';
+import { useExerciseLibrary, useProgramOverview, useRecordMax } from '@/lib/workouts';
 import { spacing, useTheme } from '@/theme';
 
 const prettyDate = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -34,6 +34,11 @@ export default function Workouts() {
 
   const overviewQ = useProgramOverview(todayIso, !!profile);
   const [pickedWeek, setPickedWeek] = useState<number | null>(null);
+  // Only when Strength is off for the member: then tested maxes are still recorded here, as before (TR11 moved them into Strength).
+  const [maxOpen, setMaxOpen] = useState(false);
+  const [maxNote, setMaxNote] = useState<string | null>(null);
+  const libraryQ = useExerciseLibrary(maxOpen);
+  const recordMax = useRecordMax();
 
   if (profileQ.isPending || overviewQ.isPending) return <CardsSkeleton rows={4} height={96} />;
   if (profileQ.isError || overviewQ.isError) {
@@ -150,8 +155,27 @@ export default function Workouts() {
               <AppText color="accent" style={{ fontSize: 20, fontWeight: '800' }}>›</AppText>
             </Card>
           </Pressable>
-        ) : null}
+        ) : (
+          <>
+            {maxNote ? <AppText color="success" style={{ fontWeight: '600' }}>{maxNote}</AppText> : null}
+            <Card style={{ gap: spacing.sm }}>
+              <AppText variant="heading">Tested maxes</AppText>
+              <AppText variant="small" color="muted">A tested max sets the weight for any lift given as a % of your 1-rep max.</AppText>
+              <Button title="Record a max" variant="secondary" onPress={() => { setMaxNote(null); recordMax.reset(); setMaxOpen(true); }} />
+            </Card>
+          </>
+        )}
       </ScrollScreen>
+
+      {maxOpen ? (
+        <RecordMaxSheet
+          library={libraryQ.data ?? []}
+          saving={recordMax.isPending}
+          error={recordMax.error?.message ?? null}
+          onClose={() => setMaxOpen(false)}
+          onSave={(v) => recordMax.mutate(v, { onSuccess: () => { setMaxOpen(false); setMaxNote('Tested max recorded.'); } })}
+        />
+      ) : null}
     </>
   );
 }

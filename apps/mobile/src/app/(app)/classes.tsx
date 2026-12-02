@@ -102,7 +102,8 @@ export default function Classes() {
 
   async function refresh() {
     setRefreshing(true);
-    await Promise.all([scheduleQ.refetch(), bookingsQ.refetch(), creditsQ.refetch()]);
+    // The places too: a queue moves when someone ahead leaves it, with no change to this member's own bookings.
+    await Promise.all([scheduleQ.refetch(), bookingsQ.refetch(), creditsQ.refetch(), placesQ.refetch()]);
     setRefreshing(false);
   }
 

@@ -50,7 +50,8 @@ export default function Credits() {
   const buckets = useCreditBuckets();
   const ledger = useCreditLedger();
   // When they actually joined (RO15), not the current plan's start.
-  const since = useMemberSince(useMe().data?.gymId ?? null).data ?? null;
+  const meQ = useMe();
+  const since = useMemberSince(meQ.data?.gymId ?? null, !meQ.isPending).data ?? null;
   const membership = credits.data?.membership ?? null;
   const pkg = membership?.package ?? null;
   // A plan with a set length (the 6 Week Challenge): how long it is and which week the member is in (D5).

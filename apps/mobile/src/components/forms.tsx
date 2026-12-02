@@ -159,8 +159,8 @@ export function QuestionCard({
           ))}
           {options[0] || options[1] ? (
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingHorizontal: 4 }}>
-              <AppText variant="small" color="muted" style={{ flexShrink: 1 }}>{options[0] ? `${SCALE_MIN} = ${options[0]}` : ''}</AppText>
-              <AppText variant="small" color="muted" style={{ flexShrink: 1, textAlign: 'right' }}>{options[1] ? `${SCALE_MAX} = ${options[1]}` : ''}</AppText>
+              <AppText variant="small" color="muted" style={{ flex: 1 }}>{options[0] ? `${SCALE_MIN} = ${options[0]}` : ''}</AppText>
+              <AppText variant="small" color="muted" style={{ flex: 1, textAlign: 'right' }}>{options[1] ? `${SCALE_MAX} = ${options[1]}` : ''}</AppText>
             </View>
           ) : null}
         </View>

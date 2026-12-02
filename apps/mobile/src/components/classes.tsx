@@ -83,6 +83,7 @@ export function DayStrip({ days, selected, sessionDates, bookedDates, waitlistDa
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const offset = useRef(0);
   const contentWidth = useRef(0);
+  const viewWidth = useRef(0);
   const [width, setWidth] = useState(0);
   const [hidden, setHidden] = useState({ left: false, right: false });
   // Whether there are days past each edge, from where the strip is scrolled to, how wide it is and how wide its days are.
@@ -117,17 +118,19 @@ export function DayStrip({ days, selected, sessionDates, bookedDates, waitlistDa
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={{ gap: DAY_GAP }}
         onLayout={(e: LayoutChangeEvent) => {
+          viewWidth.current = e.nativeEvent.layout.width;
           setWidth(e.nativeEvent.layout.width);
-          measure(e.nativeEvent.layout.width);
+          measure(viewWidth.current);
         }}
         onContentSizeChange={(w: number) => {
           contentWidth.current = w;
-          measure(width);
+          measure(viewWidth.current);
         }}
         onScroll={(e: NativeSyntheticEvent<NativeScrollEvent>) => {
           offset.current = e.nativeEvent.contentOffset.x;
           contentWidth.current = e.nativeEvent.contentSize.width;
-          measure(e.nativeEvent.layoutMeasurement.width);
+          viewWidth.current = e.nativeEvent.layoutMeasurement.width;
+          measure(viewWidth.current);
         }}
         scrollEventThrottle={32}
         onTouchStart={swipeGuard}>
@@ -194,9 +197,7 @@ export function SessionSlot({ occ, existing, place, onBook, onManage }: { occ: S
       <View style={{ flex: 1, minWidth: 0, gap: 4, alignItems: 'flex-start' }}>
         <AppText style={{ fontSize: 15, fontWeight: '800' }} numberOfLines={2}>{occ.className}</AppText>
         {state === 'waitlisted' && place ? (
-          <View style={{ borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3, backgroundColor: 'rgba(245,158,11,0.15)' }}>
-            <AppText style={{ fontSize: 12, fontWeight: '700', color: t.warning }}>{place}</AppText>
-          </View>
+          <AppText style={{ fontSize: 12, fontWeight: '700', color: t.warning }}>{place}</AppText>
         ) : (
           <View style={{ borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3, backgroundColor: chipBg }}>
             <AppText style={{ fontSize: 12, fontWeight: '700', color: chipFg }}>{s.full ? 'Full' : `${s.left} left`}</AppText>
