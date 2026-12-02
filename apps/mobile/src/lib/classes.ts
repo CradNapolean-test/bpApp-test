@@ -2,6 +2,8 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 
 import type { BookingRow, ClassRow, CreditBucketBalances, CreditsLedgerRow, ScheduleOccurrence } from '@ballistic/shared/data/types';
 import type { SessionCredit } from '@ballistic/shared/utils/booking';
+import { DEFAULT_TIMEZONE, isoDateInTz } from '@ballistic/shared/utils/dates';
+import { appendCreditPage, MEMBER_HISTORY_PAGE, memberSince, type MemberSince } from '@ballistic/shared/utils/memberCredits';
 import { applyExceptionsAndCounts, generateOccurrences } from '@ballistic/shared/utils/schedule';
 
 import { useSession } from '@/lib/session';
@@ -106,24 +108,91 @@ export function useSessionCredits(dates: string[], enabled: boolean) {
   });
 }
 
-// The member's credit history, newest first, 20 at a time.
-const LEDGER_PAGE = 20;
+// The member's own places on waitlists, by booking id (BK5, my_waitlist_places, migration 0177): 1 is next in. The database answers only
+// the caller's own bookings, so it takes no member id. Read again when the waitlist bookings change. It never fails: an error or an odd
+// answer gives an empty map, and the screens then say "On the waitlist" without a place, as the web does.
+export function useMyWaitlistPlaces(waitlistBookingIds: string[], enabled: boolean) {
+  const userId = useUserId();
+  const ids = [...waitlistBookingIds].sort().join(',');
+  return useQuery({
+    queryKey: ['waitlist-places', userId, ids],
+    enabled: enabled && ids.length > 0,
+    retry: false,
+    queryFn: async (): Promise<Record<string, number>> => {
+      try {
+        const { data, error } = await supabase.rpc('my_waitlist_places');
+        if (error || !Array.isArray(data)) return {};
+        const out: Record<string, number> = {};
+        for (const r of data as { booking_id: unknown; place: unknown }[]) {
+          const place = Number(r?.place);
+          if (typeof r?.booking_id === 'string' && Number.isFinite(place) && place >= 1) out[r.booking_id] = place;
+        }
+        return out;
+      } catch {
+        return {};
+      }
+    },
+  });
+}
+
+// The member's credit history, newest first, 10 rows a page, without the weekly resets that changed nothing (BK24). The same query as
+// the web's getMyCreditActivity: one row more than a page is asked for, to know whether "Show more" has anything to show. The next page
+// starts after the rows on screen (appendCreditPage leaves out a row seen twice when a new one arrived in between).
+export type CreditPage = { rows: CreditsLedgerRow[]; hasMore: boolean };
+export function creditRowsShown(pages: readonly CreditPage[]): CreditsLedgerRow[] {
+  return pages.reduce<CreditsLedgerRow[]>((shown, page) => appendCreditPage(shown, page.rows), []);
+}
 export function useCreditLedger() {
   const userId = useUserId();
   return useInfiniteQuery({
     queryKey: ['credit-ledger', userId],
     initialPageParam: 0,
-    queryFn: async ({ pageParam }): Promise<CreditsLedgerRow[]> => {
+    queryFn: async ({ pageParam }): Promise<CreditPage> => {
+      const from = Math.max(0, Math.trunc(Number(pageParam) || 0));
       const { data, error } = await supabase
         .from('credits_ledger')
         .select('*')
         .eq('client_id', userId)
+        .neq('delta', 0)
         .order('created_at', { ascending: false })
-        .range(pageParam, pageParam + LEDGER_PAGE - 1);
+        .order('id')
+        .range(from, from + MEMBER_HISTORY_PAGE);
       if (error) throw error;
-      return (data ?? []) as CreditsLedgerRow[];
+      const rows = (data ?? []) as CreditsLedgerRow[];
+      return { rows: rows.slice(0, MEMBER_HISTORY_PAGE), hasMore: rows.length > MEMBER_HISTORY_PAGE };
     },
-    getNextPageParam: (last, all) => (last.length < LEDGER_PAGE ? undefined : all.length * LEDGER_PAGE),
+    getNextPageParam: (last, all) => (last.hasMore ? creditRowsShown(all).length : undefined),
+  });
+}
+
+// When the member actually joined (RO15), as the web's Credits screen: the start of their earliest plan, or the day their account was
+// made (in their gym's time zone) when that is earlier or there is no plan. Null when neither can be read: nothing is shown then, rather
+// than the current plan's start, which was the number that moved.
+export function useMemberSince(gymId: string | null) {
+  const userId = useUserId();
+  return useQuery({
+    queryKey: ['member-since', userId, gymId],
+    queryFn: async (): Promise<MemberSince> => {
+      const [plans, account, gym] = await Promise.all([
+        supabase.from('client_memberships').select('started_at').eq('client_id', userId).not('started_at', 'is', null).order('started_at').limit(1),
+        supabase.from('profiles').select('created_at').eq('id', userId).maybeSingle(),
+        gymId ? supabase.from('gyms').select('timezone').eq('id', gymId).maybeSingle() : Promise.resolve({ data: null }),
+      ]);
+      const earliestPlanStart = ((plans.data ?? [])[0] as { started_at?: string | null } | undefined)?.started_at ?? null;
+      const createdAtText = (account.data as { created_at?: string | null } | null)?.created_at;
+      const createdAt = createdAtText ? new Date(createdAtText) : null;
+      let accountCreatedDay: string | null = null;
+      if (createdAt && !Number.isNaN(createdAt.getTime())) {
+        const timezone = (gym.data as { timezone?: string | null } | null)?.timezone?.trim() || DEFAULT_TIMEZONE;
+        try {
+          accountCreatedDay = isoDateInTz(createdAt, timezone);
+        } catch {
+          // A time zone this phone's date library doesn't know: the default instead.
+          accountCreatedDay = isoDateInTz(createdAt, DEFAULT_TIMEZONE);
+        }
+      }
+      return memberSince(earliestPlanStart, accountCreatedDay);
+    },
   });
 }
 
@@ -138,6 +207,7 @@ function useRefreshAfterBooking() {
     qc.invalidateQueries({ queryKey: ['credit-buckets', userId] });
     qc.invalidateQueries({ queryKey: ['credit-ledger', userId] });
     qc.invalidateQueries({ queryKey: ['session-credits', userId] });
+    qc.invalidateQueries({ queryKey: ['waitlist-places', userId] });
   };
 }
 

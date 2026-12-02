@@ -8,11 +8,14 @@ import { friendlyCreditReason } from '@ballistic/shared/utils/creditReason';
 
 import { Icon } from '@/components/icons';
 import { AppText, Button, Card, ScrollScreen, SectionLabel } from '@/components/ui';
-import { useCreditBuckets, useCreditLedger } from '@/lib/classes';
+import { creditRowsShown, useCreditBuckets, useCreditLedger, useMemberSince } from '@/lib/classes';
 import { timezoneOf, useClientProfile, useCredits, useNow } from '@/lib/today';
+import { useMe } from '@/lib/useMe';
 import { radius, spacing, useTheme } from '@/theme';
 
 const longDate = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+// A day key ("2025-03-14") read as that day wherever the phone is.
+const longDay = (day: string) => new Date(`${day.slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -46,12 +49,15 @@ export default function Credits() {
   const credits = useCredits();
   const buckets = useCreditBuckets();
   const ledger = useCreditLedger();
+  // When they actually joined (RO15), not the current plan's start.
+  const since = useMemberSince(useMe().data?.gymId ?? null).data ?? null;
   const membership = credits.data?.membership ?? null;
   const pkg = membership?.package ?? null;
   // A plan with a set length (the 6 Week Challenge): how long it is and which week the member is in (D5).
   const countdown = membership && pkg?.duration_weeks ? planCountdown({ ...membership, durationWeeks: pkg.duration_weeks }, todayIso) : null;
   const balance = credits.data?.balance ?? 0;
-  const rows = ledger.data?.pages.flat() ?? [];
+  // 10 rows, then "Show more"; the weekly resets that changed nothing are left out (BK24).
+  const rows = creditRowsShown(ledger.data?.pages ?? []);
 
   return (
     <ScrollScreen refreshing={ledger.isRefetching} onRefresh={() => { credits.refetch(); buckets.refetch(); ledger.refetch(); }}>
@@ -75,7 +81,14 @@ export default function Credits() {
           {ledger.isSuccess && rows.length === 0 ? <AppText color="muted" style={{ padding: spacing.md }}>Nothing yet.</AppText> : null}
           {rows.map((r, i) => <LedgerRow key={r.id} row={r} first={i === 0} />)}
         </View>
-        {ledger.hasNextPage ? <Button title="Load more" variant="secondary" loading={ledger.isFetchingNextPage} onPress={() => ledger.fetchNextPage()} /> : null}
+        {ledger.hasNextPage ? (
+          <Button
+            title={ledger.isFetchNextPageError ? 'Could not load more. Try again' : 'Show more'}
+            variant="secondary"
+            loading={ledger.isFetchingNextPage}
+            onPress={() => ledger.fetchNextPage()}
+          />
+        ) : null}
       </View>
 
       <View style={{ gap: 10 }}>
@@ -94,7 +107,7 @@ export default function Credits() {
                     ? [['Length', `${countdown.totalWeeks} weeks${countdown.state === 'active' && countdown.week ? ` · you are in week ${countdown.week}` : ''}`]]
                     : []),
                   ...(membership?.scheduled_end ? [['Ends', longDate(membership.scheduled_end)]] : []),
-                  ...(membership?.started_at ? [['Member since', longDate(membership.started_at)]] : []),
+                  ...(since ? [['Member since', longDay(since.date)]] : []),
                 ].map(([label, value]) => (
                   <View key={label} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 9, borderTopWidth: 1, borderTopColor: t.border }}>
                     <AppText color="muted">{label}</AppText>
@@ -104,7 +117,15 @@ export default function Credits() {
               </View>
             </>
           ) : (
-            <AppText color="muted">No membership plan is set up on your account yet. Ask your coach.</AppText>
+            <>
+              <AppText color="muted">No membership plan is set up on your account yet. Ask your coach.</AppText>
+              {since ? (
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 9, borderTopWidth: 1, borderTopColor: t.border }}>
+                  <AppText color="muted">Member since</AppText>
+                  <AppText style={{ fontWeight: '700' }}>{longDay(since.date)}</AppText>
+                </View>
+              ) : null}
+            </>
           )}
         </Card>
       </View>

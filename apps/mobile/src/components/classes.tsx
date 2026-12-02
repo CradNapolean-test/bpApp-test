@@ -1,11 +1,14 @@
 import { Link, useRouter } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ScrollView, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import type { BookingRow, ClientMembershipRow, ScheduleOccurrence } from '@ballistic/shared/data/types';
 import { bookSummary, cancelSummary, sessionPayment, shortDayLabel, slotState, spots, type SessionCredit } from '@ballistic/shared/utils/booking';
+import { cancelCreditWords } from '@ballistic/shared/utils/bookingWords';
 import { bookSheetNote, cancelDeadline, cancelNote } from '@ballistic/shared/utils/cancelDeadline';
 import { addDays, formatClassTime, toIsoDate, WEEKDAY_SHORT } from '@ballistic/shared/utils/dates';
+import { bookDayMark, bookDayStatus } from '@ballistic/shared/utils/dayStrip';
 
 import { useDaySwipeGuard } from '@/components/daySwipe';
 import { Pressable } from '@/components/press';
@@ -51,12 +54,43 @@ export function CreditsHeader({ balance, membership, nextReset }: { balance: num
 // ---------- day strip (in the band: round days, as on the web) ----------
 const DAY_W = 44;
 const DAY_GAP = 8;
+// How wide the fade is at an edge with more days past it (BK23, as the web's 44px): about one day, so the day at the edge is visibly cut.
+const FADE_W = 44;
 
-export function DayStrip({ days, selected, sessionDates, bookedDates, onSelect }: { days: string[]; selected: string; sessionDates: Set<string>; bookedDates: Set<string>; onSelect: (d: string) => void }) {
+// The band's colour fading to nothing, over the strip's edge, so the days past it look cut off (the web uses a mask; an overlay in the
+// band's own colour looks the same here, as this strip only ever sits in the band).
+function EdgeFade({ side, color }: { side: 'left' | 'right'; color: string }) {
+  const id = side === 'left' ? 'bookStripFadeLeft' : 'bookStripFadeRight';
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, width: FADE_W, ...(side === 'left' ? { left: 0 } : { right: 0 }) }}>
+      <Svg width="100%" height="100%">
+        <Defs>
+          <LinearGradient id={id} x1={side === 'left' ? '0' : '1'} y1="0" x2={side === 'left' ? '1' : '0'} y2="0">
+            <Stop offset="0" stopColor={color} stopOpacity={1} />
+            <Stop offset="1" stopColor={color} stopOpacity={0} />
+          </LinearGradient>
+        </Defs>
+        <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${id})`} />
+      </Svg>
+    </View>
+  );
+}
+
+// A day booked has a solid ring, a day with only a waitlist place a dashed amber one (BK6). The strip fades at an edge with more days past
+// it, so a phone that can't fit two weeks shows that it scrolls (BK23).
+export function DayStrip({ days, selected, sessionDates, bookedDates, waitlistDates, onSelect }: { days: string[]; selected: string; sessionDates: Set<string>; bookedDates: Set<string>; waitlistDates: Set<string>; onSelect: (d: string) => void }) {
   const t = useTheme();
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const offset = useRef(0);
+  const contentWidth = useRef(0);
   const [width, setWidth] = useState(0);
+  const [hidden, setHidden] = useState({ left: false, right: false });
+  // Whether there are days past each edge, from where the strip is scrolled to, how wide it is and how wide its days are.
+  const measure = (viewWidth: number) => {
+    const max = contentWidth.current - viewWidth;
+    const next = { left: offset.current > 2, right: viewWidth > 0 && offset.current < max - 2 };
+    setHidden((prev) => (prev.left === next.left && prev.right === next.right ? prev : next));
+  };
   const index = days.indexOf(selected);
   // A drag along the strip scrolls it; it never also changes the day (components/daySwipe.tsx).
   const swipeGuard = useDaySwipeGuard();
@@ -76,43 +110,68 @@ export function DayStrip({ days, selected, sessionDates, bookedDates, onSelect }
   }, [width, index, days.length]);
 
   return (
-    <ScrollView
-      ref={scroller}
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={{ gap: DAY_GAP }}
-      onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}
-      onScroll={(e: NativeSyntheticEvent<NativeScrollEvent>) => {
-        offset.current = e.nativeEvent.contentOffset.x;
-      }}
-      scrollEventThrottle={32}
-      onTouchStart={swipeGuard}>
-      {days.map((d) => {
-        const dt = parseDay(d);
-        const active = d === selected;
-        const has = sessionDates.has(d);
-        const booked = bookedDates.has(d);
-        return (
-          <Pressable
-            key={d}
-            onPress={() => onSelect(d)}
-            accessibilityRole="button"
-            accessibilityLabel={longDay(d)}
-            accessibilityState={{ selected: active }}
-            style={{ width: DAY_W, alignItems: 'center', gap: 6 }}>
-            <AppText style={{ fontSize: 11, fontWeight: active ? '700' : '600', color: active ? '#f4f4f5' : has ? '#a1a1aa' : '#52525b' }}>{WEEKDAY_SHORT[dt.getUTCDay()]}</AppText>
-            <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: active ? '#f4f4f5' : has ? 'rgba(255,255,255,0.1)' : 'transparent', borderWidth: booked && !active ? 2 : 0, borderColor: t.accent }}>
-              <AppText style={{ fontSize: 15, fontWeight: active ? '800' : '600', color: active ? '#1d1d1b' : has ? '#f4f4f5' : '#52525b' }}>{dt.getUTCDate()}</AppText>
-            </View>
-          </Pressable>
-        );
-      })}
-    </ScrollView>
+    <View>
+      <ScrollView
+        ref={scroller}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ gap: DAY_GAP }}
+        onLayout={(e: LayoutChangeEvent) => {
+          setWidth(e.nativeEvent.layout.width);
+          measure(e.nativeEvent.layout.width);
+        }}
+        onContentSizeChange={(w: number) => {
+          contentWidth.current = w;
+          measure(width);
+        }}
+        onScroll={(e: NativeSyntheticEvent<NativeScrollEvent>) => {
+          offset.current = e.nativeEvent.contentOffset.x;
+          contentWidth.current = e.nativeEvent.contentSize.width;
+          measure(e.nativeEvent.layoutMeasurement.width);
+        }}
+        scrollEventThrottle={32}
+        onTouchStart={swipeGuard}>
+        {days.map((d) => {
+          const dt = parseDay(d);
+          const active = d === selected;
+          const has = sessionDates.has(d);
+          const mark = bookDayMark(d, bookedDates, waitlistDates);
+          return (
+            <Pressable
+              key={d}
+              onPress={() => onSelect(d)}
+              accessibilityRole="button"
+              accessibilityLabel={`${longDay(d)}${bookDayStatus(d, bookedDates, waitlistDates, has)}`}
+              accessibilityState={{ selected: active }}
+              style={{ width: DAY_W, alignItems: 'center', gap: 6 }}>
+              <AppText style={{ fontSize: 11, fontWeight: active ? '700' : '600', color: active ? '#f4f4f5' : has ? '#a1a1aa' : '#52525b' }}>{WEEKDAY_SHORT[dt.getUTCDay()]}</AppText>
+              <View
+                style={{
+                  width: 40,
+                  height: 40,
+                  borderRadius: 20,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  backgroundColor: active ? '#f4f4f5' : has ? 'rgba(255,255,255,0.1)' : 'transparent',
+                  borderWidth: mark && !active ? 2 : 0,
+                  borderStyle: mark === 'waitlist' ? 'dashed' : 'solid',
+                  borderColor: mark === 'waitlist' ? t.warning : t.accent,
+                }}>
+                <AppText style={{ fontSize: 15, fontWeight: active ? '800' : '600', color: active ? '#1d1d1b' : has ? '#f4f4f5' : '#52525b' }}>{dt.getUTCDate()}</AppText>
+              </View>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+      {hidden.left ? <EdgeFade side="left" color={t.ink} /> : null}
+      {hidden.right ? <EdgeFade side="right" color={t.ink} /> : null}
+    </View>
   );
 }
 
 // ---------- one session in the list ----------
-export function SessionSlot({ occ, existing, onBook, onManage }: { occ: ScheduleOccurrence; existing: BookingRow | undefined; onBook: () => void; onManage: () => void }) {
+// `place` is the member's place in the queue when they are on this session's waitlist ("2nd in the queue", BK5), null when not known.
+export function SessionSlot({ occ, existing, place, onBook, onManage }: { occ: ScheduleOccurrence; existing: BookingRow | undefined; place: string | null; onBook: () => void; onManage: () => void }) {
   const t = useTheme();
   const state = slotState(occ, existing);
   const s = spots(occ);
@@ -134,9 +193,15 @@ export function SessionSlot({ occ, existing, onBook, onManage }: { occ: Schedule
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 4, alignItems: 'flex-start' }}>
         <AppText style={{ fontSize: 15, fontWeight: '800' }} numberOfLines={2}>{occ.className}</AppText>
-        <View style={{ borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3, backgroundColor: chipBg }}>
-          <AppText style={{ fontSize: 12, fontWeight: '700', color: chipFg }}>{s.full ? 'Full' : `${s.left} left`}</AppText>
-        </View>
+        {state === 'waitlisted' && place ? (
+          <View style={{ borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3, backgroundColor: 'rgba(245,158,11,0.15)' }}>
+            <AppText style={{ fontSize: 12, fontWeight: '700', color: t.warning }}>{place}</AppText>
+          </View>
+        ) : (
+          <View style={{ borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3, backgroundColor: chipBg }}>
+            <AppText style={{ fontSize: 12, fontWeight: '700', color: chipFg }}>{s.full ? 'Full' : `${s.left} left`}</AppText>
+          </View>
+        )}
       </View>
       {state === 'booked'
         ? pill('Booked ✓', t.success, 'rgba(16,185,129,0.15)', onManage)
@@ -234,23 +299,20 @@ export function BookSheet({ occ, balance, credit, todayIso, nowMs, busy, error, 
   );
 }
 
-export function CancelSheet({ booking, nowMs, blackoutStart, blackoutEnd, busy, error, onConfirm, onClose }: { booking: BookingRow; nowMs: number; blackoutStart: string | null; blackoutEnd: string | null; busy: boolean; error: string | null; onConfirm: () => void; onClose: () => void }) {
+// The real number of credits the session costs (BK7): "Your 2 credits" for a session that costs 2, nothing to refund for a free one.
+export function CancelSheet({ booking, place, nowMs, blackoutStart, blackoutEnd, busy, error, onConfirm, onClose }: { booking: BookingRow; place: string | null; nowMs: number; blackoutStart: string | null; blackoutEnd: string | null; busy: boolean; error: string | null; onConfirm: () => void; onClose: () => void }) {
   const { waitlisted, late, refundUntilStart } = cancelSummary(booking, nowMs, blackoutStart, blackoutEnd);
+  const words = cancelCreditWords(booking.class?.credit_cost);
   return (
     <SheetFrame title={waitlisted ? 'Leave the waitlist?' : 'Cancel this booking?'} onClose={onClose}>
       <View>
         <SummaryRow label="Session" value={booking.class?.name ?? 'Session'} />
         <SummaryRow label="When" value={`${longDay(booking.booking_date)} · ${formatClassTime(booking.class?.start_time)}`} />
-        {!waitlisted ? <SummaryRow label="Your credit" value={late ? 'Not refunded' : 'Refunded'} tone={late ? 'warn' : 'good'} /> : null}
+        {waitlisted && place ? <SummaryRow label="Your place" value={place} /> : null}
+        {!waitlisted && words.rowLabel ? <SummaryRow label={words.rowLabel} value={late ? words.notRefunded : words.refunded} tone={late ? 'warn' : 'good'} /> : null}
       </View>
       <AppText variant="small" color={late ? 'danger' : 'muted'} style={late ? { fontWeight: '600' } : undefined}>
-        {waitlisted
-          ? "You won't be charged anything."
-          : refundUntilStart
-            ? 'You came off the waitlist after the cancel deadline, so you get your credit back if you cancel any time before it starts.'
-            : late
-              ? "It's too close to the session to get your credit back. You can still cancel, but it won't be refunded."
-              : 'You can cancel now and get your credit back.'}
+        {waitlisted ? "You won't be charged anything." : refundUntilStart ? words.promotedLate : late ? words.late : words.inTime}
       </AppText>
       {error ? <AppText color="danger">{error}</AppText> : null}
       <View style={{ flexDirection: 'row', gap: spacing.sm }}>
@@ -262,15 +324,17 @@ export function CancelSheet({ booking, nowMs, blackoutStart, blackoutEnd, busy, 
 }
 
 // ---------- My bookings ----------
-export function MyBookingCard({ booking, todayIso, tz, now, nowMs, blackoutStart, blackoutEnd, onCancel }: { booking: BookingRow; todayIso: string; tz: string; now: Date; nowMs: number; blackoutStart: string | null; blackoutEnd: string | null; onCancel: () => void }) {
+export function MyBookingCard({ booking, place, todayIso, tz, now, nowMs, blackoutStart, blackoutEnd, onCancel }: { booking: BookingRow; place: string | null; todayIso: string; tz: string; now: Date; nowMs: number; blackoutStart: string | null; blackoutEnd: string | null; onCancel: () => void }) {
   const t = useTheme();
   const { waitlisted, late, deadline, refundUntilStart } = cancelSummary(booking, nowMs, blackoutStart, blackoutEnd);
+  const words = cancelCreditWords(booking.class?.credit_cost);
   return (
     <Card style={{ gap: spacing.sm }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.md }}>
         <View style={{ flexShrink: 1 }}>
           <AppText style={{ fontSize: 20, fontWeight: '800' }}>{formatClassTime(booking.class?.start_time)}</AppText>
           <AppText variant="small" color="muted" numberOfLines={1}>{booking.class?.name}</AppText>
+          {waitlisted && place ? <AppText variant="small" style={{ fontWeight: '700', color: t.warning }}>{place}</AppText> : null}
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
           <View style={{ backgroundColor: waitlisted ? 'rgba(245,158,11,0.15)' : 'rgba(16,185,129,0.15)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 }}>
@@ -283,11 +347,7 @@ export function MyBookingCard({ booking, todayIso, tz, now, nowMs, blackoutStart
       </View>
       {deadline ? (
         <AppText variant="small" color={late ? 'danger' : 'muted'}>
-          {refundUntilStart
-            ? 'You came off the waitlist after the cancel deadline: cancel any time before it starts for a full refund.'
-            : late
-              ? 'Past the cancel deadline. Cancelling now forfeits your credit.'
-              : cancelNote(deadline)}
+          {refundUntilStart ? words.promotedNote : late ? words.lateNote : cancelNote(deadline)}
         </AppText>
       ) : null}
       {!waitlisted && booking.booking_date === todayIso ? <CheckInStatus booking={booking} tz={tz} now={now} /> : null}
