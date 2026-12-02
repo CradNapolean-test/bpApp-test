@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   broadcastConfirmation,
   broadcastReach,
+  countsFor,
   formatInZone,
   gymAudienceNote,
   isPastSchedule,
@@ -78,6 +79,59 @@ describe('broadcastReach and its wording (D21)', () => {
     expect(reachLine({ target: 'gym', channel: 'both', reach: reach('gym', 'both'), repeat: false })).toBe('This will email 40 clients and message your own 12 in the app.');
     expect(reachLine({ target: 'gym', channel: 'both', reach: reach('gym', 'both'), repeat: true })).toBe('Each week this emails 40 clients and messages your own 12 in the app.');
     expect(reachLine({ target: 'my_clients', channel: 'message', reach: reach('my_clients', 'message'), repeat: true })).toBe('Goes to 15 clients each week.');
+  });
+});
+
+describe('narrower audiences (RO11)', () => {
+  const counts = {
+    mine: 15,
+    gym: 40,
+    mineAtGym: 12,
+    filters: {
+      plan_ended: { mine: 3, gym: 7, gymOwn: 2 },
+      plan_ending: { mine: 1, gym: 4, gymOwn: 1 },
+      not_booked: { mine: 0, gym: 9, gymOwn: 0 },
+    },
+  };
+
+  it("a narrower audience uses its own counts: mine, the gym, and the gym's own for the in-app part (D21)", () => {
+    expect(countsFor(counts, 'plan_ended')).toEqual({ mine: 3, gym: 7, mineAtGym: 2 });
+    expect(countsFor(counts, null)).toBe(counts);
+    expect(countsFor({ mine: 1, gym: 2, mineAtGym: 1, filters: null }, 'plan_ended')).toEqual({ mine: 1, gym: 2, mineAtGym: 1, filters: null });
+    const gymReach = broadcastReach({ target: 'gym', channel: 'both', counts: countsFor(counts, 'plan_ended'), groupCount: 0 });
+    expect(gymReach).toEqual({ messaged: 2, emailed: 7, total: 7 });
+    expect(broadcastReach({ target: 'my_clients', channel: 'message', counts: countsFor(counts, 'plan_ending'), groupCount: 0 }).total).toBe(1);
+  });
+
+  it('the count line says members, and that a later send goes to whoever matches then', () => {
+    const reach = (target: 'gym' | 'my_clients', channel: 'message' | 'email' | 'both') =>
+      broadcastReach({ target, channel, counts: countsFor(counts, 'plan_ended'), groupCount: 0 });
+    const line = (target: 'gym' | 'my_clients', channel: 'message' | 'email' | 'both', later: boolean, repeat = false) =>
+      reachLine({ target, channel, reach: reach(target, channel), repeat, filter: 'plan_ended', scheduled: later, gymName: 'Worsley' });
+    expect(line('my_clients', 'message', false)).toBe('This will message 3 members.');
+    expect(line('my_clients', 'email', true)).toBe('3 members match today.');
+    expect(line('gym', 'email', false)).toBe('This will email 7 members at Worsley.');
+    expect(line('gym', 'message', true, true)).toBe('2 members at Worsley match today.');
+    expect(line('gym', 'both', false)).toBe('This will email 7 members at Worsley and message your own 2 in the app.');
+    expect(line('gym', 'both', true)).toBe('Today that is 7 members at Worsley by email and your own 2 in the app.');
+  });
+
+  it('the send-now question names the audience and its rule', () => {
+    const own = broadcastConfirmation({ count: 3, channel: 'message', target: 'my_clients', filter: 'plan_ended' });
+    expect(own.title).toBe('Send to 3 members by message?');
+    expect(own.body).toMatch(/your own members whose plan ended in the last 30 days\./);
+    const gym = broadcastConfirmation({ count: 7, channel: 'both', target: 'gym', filter: 'not_booked', gymName: 'Worsley' });
+    expect(gym.body).toMatch(/everyone at Worsley who have not booked in 14 days by email, including other coaches' members, and into your own members' chats/);
+    const gymMessage = broadcastConfirmation({ count: 2, channel: 'message', target: 'gym', filter: 'plan_ending' });
+    expect(gymMessage.body).toMatch(/your own members at the gym whose plan ends in the next 14 days only/);
+    expect([own.body, gym.body, gymMessage.body].join(' ')).not.toMatch(/client/);
+  });
+
+  it("a group is never narrowed, and today's wording is unchanged without a rule", () => {
+    expect(broadcastConfirmation({ count: 4, channel: 'message', target: 'group', groupName: 'Morning crew', filter: 'plan_ended' }).body).toMatch(/the group "Morning crew"\. /);
+    expect(broadcastConfirmation({ count: 12, channel: 'message', target: 'my_clients', filter: null }).body).toMatch(/your own clients\./);
+    const r = broadcastReach({ target: 'group', channel: 'message', counts, groupCount: 4 });
+    expect(reachLine({ target: 'group', channel: 'message', reach: r, repeat: false, filter: 'plan_ended' })).toBe('This will message 4 clients.');
   });
 });
 

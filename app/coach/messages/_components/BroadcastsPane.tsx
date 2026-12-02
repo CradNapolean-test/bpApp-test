@@ -18,6 +18,7 @@ import { broadcastPreview } from '@/lib/broadcastPreview';
 import {
   broadcastConfirmation,
   broadcastReach,
+  countsFor,
   formatInZone,
   gymAudienceNote,
   isPastSchedule,
@@ -27,6 +28,7 @@ import {
   weekdayInZone,
   type AudienceCounts,
 } from '@/lib/broadcastSend';
+import { AUDIENCE_FILTERS, filterTimingNote, isAudienceFilter, storedTargetLabel, type AudienceFilter } from '@/lib/broadcastAudience';
 import { DEFAULT_TIMEZONE } from '@/lib/utils/dates';
 import { nextRunLabel } from '@/lib/communicationsSchedule';
 import { emailStatusLabel } from '@/lib/emailOutcome';
@@ -163,6 +165,8 @@ export function BroadcastsPane({
 
   const [message, setMessage] = useState('');
   const [target, setTarget] = useState<Target>('my_clients');
+  // RO11: narrows "my clients" or "whole gym" to members who match a rule. Only offered when the database can count it (migration 0180).
+  const [filterChoice, setFilterChoice] = useState<AudienceFilter | null>(null);
   const [groupId, setGroupId] = useState<string>(groups[0]?.id ?? '');
   const [timing, setTiming] = useState<'now' | 'later'>('now');
   const [scheduleAt, setScheduleAt] = useState('');
@@ -170,8 +174,12 @@ export function BroadcastsPane({
   const [channel, setChannel] = useState<Channel>('message');
   const [showTemplates, setShowTemplates] = useState(false);
 
-  // Who it reaches, channel by channel: a whole-gym message goes only into the coach's own clients' chats (D21).
-  const reach = broadcastReach({ target, channel, counts, groupCount: groups.find((g) => g.id === groupId)?.memberIds.length ?? 0 });
+  const filtersOffered = counts.filters != null;
+  const filter = filtersOffered && target !== 'group' ? filterChoice : null;
+  const groupCount = groups.find((g) => g.id === groupId)?.memberIds.length ?? 0;
+  // Who it reaches, channel by channel: a whole-gym message goes only into the coach's own clients' chats (D21). A narrower audience uses the
+  // database's count of who matches it now.
+  const reach = broadcastReach({ target, channel, counts: countsFor(counts, filter), groupCount });
   const audienceCount = reach.total;
   const scheduleIso = scheduleAt ? wallTimeToIso(scheduleAt, GYM_TZ) : null;
   const weekday = scheduleIso ? weekdayInZone(scheduleIso, GYM_TZ) : null;
@@ -206,7 +214,7 @@ export function BroadcastsPane({
     // A send-now cannot be recalled, so it always asks: how many people, and by which channel (R25).
     if (timing === 'now') {
       const ok = await confirm(
-        broadcastConfirmation({ count: audienceCount, channel, target, groupName: groups.find((g) => g.id === groupId)?.name, gymName: gymLabel })
+        broadcastConfirmation({ count: audienceCount, channel, target, groupName: groups.find((g) => g.id === groupId)?.name, gymName: gymLabel, filter })
       );
       if (!ok) return;
     }
@@ -214,13 +222,17 @@ export function BroadcastsPane({
     const isRepeat = timing === 'later' && repeat;
     await run(
       async () => {
-        const res = await composeCommunication({ message: message.trim(), target, groupId, sendAt, channel, repeat: isRepeat ? 'weekly' : 'none', expectedGymId: gymId });
+        const res = await composeCommunication({ message: message.trim(), target, filter, groupId, sendAt, channel, repeat: isRepeat ? 'weekly' : 'none', expectedGymId: gymId });
         // The in-app message went; if the email did not (or only partly), say so now instead of leaving the coach thinking it did (CM1).
         if (res.ok && res.emailNotice) toast.error(res.emailNotice);
         return res;
       },
       {
-        success: isRepeat ? `Repeating every ${weekday}` : timing === 'now' ? `Sent to ${audienceCount} client${audienceCount === 1 ? '' : 's'}` : 'Scheduled',
+        success: isRepeat
+          ? `Repeating every ${weekday}`
+          : timing === 'now'
+            ? `Sent to ${audienceCount} ${filter ? 'member' : 'client'}${audienceCount === 1 ? '' : 's'}`
+            : 'Scheduled',
         onDone: () => {
           setMessage('');
           setRepeat(false);
@@ -244,11 +256,7 @@ export function BroadcastsPane({
   const series = communications.filter((c) => c.repeat === 'weekly' && c.sent_at == null && !c.cancelled_at);
   const history = communications.filter((c) => !(c.repeat === 'weekly' && c.sent_at == null && !c.cancelled_at));
   const targetLabel = (c: ScheduledCommunicationRow) =>
-    c.target_type === 'my_clients'
-      ? 'Their own clients'
-      : c.target_type === 'group'
-        ? (groups.find((g) => g.id === c.target_group_id)?.name ?? c.target_group_name ?? '(deleted group)')
-        : 'Whole gym';
+    storedTargetLabel(c.target_type, c.target_type === 'group' ? (groups.find((g) => g.id === c.target_group_id)?.name ?? c.target_group_name ?? null) : null);
   const channelLabel = useMemo(() => ({ message: 'Message', email: 'Email', both: 'Message and email' }), []);
 
   return (
@@ -305,6 +313,32 @@ export function BroadcastsPane({
               </select>
             )}
           </div>
+          {/* RO11: the narrower audiences, each with how many it reaches now (the database's count, the same rule the send uses). */}
+          {filtersOffered && target !== 'group' && (
+            <div className="space-y-1.5 pt-1">
+              <label htmlFor="broadcast-filter" className="block text-xs font-medium text-zinc-500">
+                Narrow it down
+              </label>
+              <select
+                id="broadcast-filter"
+                value={filter ?? ''}
+                onChange={(e) => setFilterChoice(isAudienceFilter(e.target.value) ? e.target.value : null)}
+                className={`${field} w-auto`}
+              >
+                <option value="">Everyone</option>
+                {AUDIENCE_FILTERS.map((f) => (
+                  <option key={f.value} value={f.value}>
+                    {f.label} ({broadcastReach({ target, channel, counts: countsFor(counts, f.value), groupCount }).total})
+                  </option>
+                ))}
+              </select>
+              {filter && (
+                <p className="text-xs text-zinc-500">
+                  {AUDIENCE_FILTERS.find((f) => f.value === filter)?.hint} {filterTimingNote(timing === 'later')}
+                </p>
+              )}
+            </div>
+          )}
           {target === 'gym' && <p className="text-xs text-zinc-500">{gymAudienceNote(channel)}</p>}
           {/* "A group" is greyed out until there is one (MS15): say where groups are made. */}
           {groups.length === 0 && (
@@ -381,7 +415,9 @@ export function BroadcastsPane({
         </div>
 
         <div className="flex items-center justify-between gap-2">
-          <p className="text-xs text-zinc-500">{reachLine({ target, channel, reach, repeat: timing === 'later' && repeat, gymName: gymLabel })}</p>
+          <p className="text-xs text-zinc-500">
+            {reachLine({ target, channel, reach, repeat: timing === 'later' && repeat, gymName: gymLabel, filter, scheduled: timing === 'later' })}
+          </p>
           <button type="submit" disabled={!canSubmit} className="inline-flex h-11 items-center rounded-xl bg-accent px-5 text-sm font-extrabold text-accent-foreground disabled:opacity-50">
             {timing === 'now' ? 'Send now' : repeat ? 'Start repeating' : 'Schedule'}
           </button>

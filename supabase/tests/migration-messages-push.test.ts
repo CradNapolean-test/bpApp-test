@@ -54,7 +54,8 @@ describe('migration 0160', () => {
       ['get_coach_chat_overview', '0086'],
     ] as const) {
       const before = bodyMd5(bodyIn(name, from));
-      const after = bodyMd5(latest(name).body);
+      // This file's own body (0180 redefines the two broadcast functions later).
+      const after = bodyMd5(bodyIn(name, '0160'));
       expect(guard, `${name} before`).toContain(before);
       expect(guard, `${name} after`).toContain(after);
       expect(raw, `${name} header`).toContain(before);
@@ -65,9 +66,10 @@ describe('migration 0160', () => {
 });
 
 describe('D21: a whole-gym broadcast goes into the sender\'s own members\' chats only', () => {
+  // 0180 (RO11) redefines both functions, with its gym-wide audiences added to the same test (migration-broadcast-audiences.test.ts); these
+  // read 0160's own bodies.
   it('create_communication posts a whole-gym message only to the caller\'s own members, and still returns everyone for the email', () => {
-    expect(latest('create_communication').file).toMatch(/^0160_/);
-    const body = code('create_communication');
+    const body = bodyIn('create_communication', '0160').replace(/--.*$/gm, '');
     expect(body).toMatch(/p_target <> 'gym' or exists \(select 1 from profiles c where c\.id = v_client and c\.coach_id = auth\.uid\(\)\)/);
     // The recipients list is filled before the message condition, so the email still reaches the whole gym.
     expect(body.indexOf('v_recipients := v_recipients || v_client')).toBeLessThan(body.indexOf("p_target <> 'gym'"));
@@ -75,8 +77,7 @@ describe('D21: a whole-gym broadcast goes into the sender\'s own members\' chats
   });
 
   it('send_due_communications does the same for scheduled and repeating broadcasts (old "all_clients" rows too)', () => {
-    expect(latest('send_due_communications').file).toMatch(/^0160_/);
-    const body = code('send_due_communications');
+    const body = bodyIn('send_due_communications', '0160').replace(/--.*$/gm, '');
     expect(body).toMatch(/v_comm\.target_type not in \('gym', 'all_clients'\)\s+or exists \(select 1 from profiles c where c\.id = r\.id and c\.coach_id = v_comm\.coach_id\)/);
     expect(access(latest('send_due_communications'))).toEqual({ anon: false, authenticated: false });
   });

@@ -1,6 +1,8 @@
 // Pure helpers for the Broadcasts screen (R25): the "are you sure" wording for a send-now, and date handling in the GYM's timezone rather
 // than the coach's browser's (a coach travelling, or a laptop on the wrong timezone, would otherwise schedule a message for the wrong hour).
 
+import { FILTER_PHRASE, type AudienceFilter, type FilterCounts } from './broadcastAudience';
+
 export type BroadcastChannel = 'message' | 'email' | 'both';
 export type BroadcastTarget = 'my_clients' | 'gym' | 'group';
 
@@ -12,11 +14,19 @@ export function channelPhrase(channel: BroadcastChannel): string {
 }
 
 // How many people each audience holds, for the Broadcasts screen: the coach's own clients (any gym), everyone at the gym being worked in,
-// and the coach's own clients at that gym.
+// and the coach's own clients at that gym. `filters` holds the same three numbers for each narrower audience (RO11, migration 0180); it is
+// null (or missing) while the database does not have them, and the screen then offers only these three audiences.
 export interface AudienceCounts {
   mine: number;
   gym: number;
   mineAtGym: number;
+  filters?: FilterCounts | null;
+}
+
+// The counts to use for the audience chosen: a narrower audience swaps in its own three numbers.
+export function countsFor(counts: AudienceCounts, filter: AudienceFilter | null): AudienceCounts {
+  const f = filter ? counts.filters?.[filter] : null;
+  return f ? { mine: f.mine, gym: f.gym, mineAtGym: f.gymOwn } : counts;
 }
 
 export interface BroadcastReach {
@@ -47,10 +57,30 @@ export function gymAudienceNote(channel: BroadcastChannel): string {
   return "The email goes to everyone at the gym, other coaches' clients too. The in-app message only goes into your own clients' chats.";
 }
 
-// "This will message 12 clients." above the send button (or "Goes to … each week." for a repeating one).
-export function reachLine(input: { target: BroadcastTarget; channel: BroadcastChannel; reach: BroadcastReach; repeat: boolean; gymName?: string | null }): string {
-  const { target, channel, reach, repeat, gymName } = input;
+// "This will message 12 clients." above the send button (or "Goes to … each week." for a repeating one). A narrower audience (RO11) says
+// "members", and when it is not sent now, that the number is today's: the database picks who matches when it goes out.
+export function reachLine(input: {
+  target: BroadcastTarget;
+  channel: BroadcastChannel;
+  reach: BroadcastReach;
+  repeat: boolean;
+  gymName?: string | null;
+  filter?: AudienceFilter | null;
+  scheduled?: boolean;
+}): string {
+  const { target, channel, reach, repeat, gymName, filter, scheduled } = input;
   const at = target === 'gym' && gymName ? ` at ${gymName}` : '';
+  if (filter && target !== 'group') {
+    const later = repeat || scheduled;
+    if (target === 'gym' && channel === 'both') {
+      return later
+        ? `Today that is ${people(reach.emailed)}${at} by email and your own ${reach.messaged} in the app.`
+        : `This will email ${people(reach.emailed)}${at} and message your own ${reach.messaged} in the app.`;
+    }
+    const count = channel === 'email' ? reach.emailed : reach.messaged;
+    if (later) return `${people(count)}${at} match today.`;
+    return `${channel === 'email' ? 'This will email' : 'This will message'} ${people(count)}${at}.`;
+  }
   const weekly = repeat ? ' each week' : '';
   if (target === 'gym' && channel === 'both') {
     return repeat
@@ -78,20 +108,26 @@ export function broadcastConfirmation(input: {
   groupName?: string | null;
   // Which gym "the whole gym" is, for a coach who works in more than one.
   gymName?: string | null;
+  // A narrower audience (RO11): "your own members whose plan ended in the last 30 days".
+  filter?: AudienceFilter | null;
 }): BroadcastConfirmation {
   const { count, channel, target, groupName, gymName } = input;
   const gym = gymName ?? 'the gym';
+  const filter = target === 'group' ? null : (input.filter ?? null);
+  const who = filter ? ` ${FILTER_PHRASE[filter]}` : '';
+  // A narrower audience is new wording, so it says "members"; the three audiences of before keep their words.
+  const own = filter ? 'members' : 'clients';
   // D21: in the app, a whole-gym broadcast only goes into the coach's own clients' chats; the email goes to everyone.
   const audience =
     target === 'gym'
       ? channel === 'message'
-        ? `your own clients at ${gym} only: other coaches' clients do not get a whole-gym message in the app`
+        ? `your own ${own} at ${gym}${who} only: other coaches' ${own} do not get a whole-gym message in the app`
         : channel === 'email'
-          ? `everyone at ${gym}, including other coaches' clients`
-          : `everyone at ${gym} by email, including other coaches' clients, and into your own clients' chats in the app`
+          ? `everyone at ${gym}${who}, including other coaches' ${own}`
+          : `everyone at ${gym}${who} by email, including other coaches' ${own}, and into your own ${own}' chats in the app`
       : target === 'group'
         ? `the group "${groupName ?? 'selected'}"`
-        : 'your own clients';
+        : `your own ${own}${who}`;
   const emails = channel !== 'message';
   return {
     title: `Send to ${people(count)} ${channelPhrase(channel)}?`,

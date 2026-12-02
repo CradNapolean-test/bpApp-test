@@ -9,6 +9,7 @@ import { sendPersonalisedEmails } from '@/lib/email';
 import { emailNotice } from '@/lib/emailOutcome';
 import { recordEmailOutcome } from '@/lib/emailRecord';
 import type { AudienceCounts } from '@/lib/broadcastSend';
+import { broadcastTargetValue, isAudienceFilter, parseFilterCounts, type AudienceFilter } from '@/lib/broadcastAudience';
 import type { ScheduledCommunicationRow } from './types';
 
 // A broadcast is also a chat message to each member, and a chat message is limited to 4,000 characters (migration 0108). The database
@@ -30,9 +31,11 @@ export async function getCommunications(): Promise<ScheduledCommunicationRow[]> 
 // time is now, and otherwise schedules it (once, or repeating weekly). Email can't be sent from the database, so for
 // an immediate send the people it reached come back and the email goes out here. A whole-gym broadcast's in-app message
 // only goes into the sender's own members' chats (D21, migration 0160); the list that comes back is still everyone, for the email.
+// `filter` narrows my members or the whole gym to one of RO11's audiences (migration 0180); the database works out who matches as it sends.
 export async function composeCommunication(input: {
   message: string;
   target: 'my_clients' | 'gym' | 'group';
+  filter?: AudienceFilter | null;
   groupId?: string | null;
   sendAt: string;
   channel: 'message' | 'email' | 'both';
@@ -45,12 +48,14 @@ export async function composeCommunication(input: {
   if (text.length > MAX_BROADCAST_LENGTH) {
     return fail({ message: `That message is ${text.length.toLocaleString('en-GB')} characters. The limit is ${MAX_BROADCAST_LENGTH.toLocaleString('en-GB')}: shorten it by ${(text.length - MAX_BROADCAST_LENGTH).toLocaleString('en-GB')}.` });
   }
+  if (input.target !== 'my_clients' && input.target !== 'gym' && input.target !== 'group') return fail({ message: 'Choose who it goes to' });
+  if (input.filter != null && (input.target === 'group' || !isAudienceFilter(input.filter))) return fail({ message: 'Choose who it goes to' });
   const supabase = await createClient();
   const stale = await checkActiveGym(supabase, input.expectedGymId);
   if (stale) return stale;
   const { data, error } = await supabase.rpc('create_communication', {
     p_message: input.message,
-    p_target: input.target,
+    p_target: broadcastTargetValue(input.target, input.filter),
     p_group: input.target === 'group' ? (input.groupId ?? null) : null,
     p_send_at: input.sendAt,
     p_channel: input.channel,
@@ -93,19 +98,32 @@ export async function composeCommunication(input: {
 // It used to count the members of the coaches whose active gym was this one, so a coach in two gyms was told "90 clients" at a gym
 // with none (R38). `mineAtGym` is the coach's own clients at that gym: the people a whole-gym broadcast messages in the app (D21,
 // migration 0160; everyone at the gym still gets the email).
+// `filters` (RO11) are the narrower audiences, counted by the database through the same function the send uses (broadcast_audience_counts,
+// migration 0180). Null when the database does not have it yet (the app deployed before the migration): the screen then offers only the
+// three audiences above.
 export async function getAudienceCounts(): Promise<AudienceCounts> {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return { mine: 0, gym: 0, mineAtGym: 0 };
+  if (!user) return { mine: 0, gym: 0, mineAtGym: 0, filters: null };
   const gymId = await resolveScopingGymId(supabase);
-  const [{ count: mine }, { count: gym }, { count: mineAtGym }] = await Promise.all([
+  const [{ count: mine }, { count: gym }, { count: mineAtGym }, filters] = await Promise.all([
     supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'client').eq('coach_id', user.id),
     supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'client').eq('gym_id', gymId),
     supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'client').eq('gym_id', gymId).eq('coach_id', user.id),
+    getFilterCounts(supabase),
   ]);
-  return { mine: mine ?? 0, gym: gym ?? 0, mineAtGym: mineAtGym ?? 0 };
+  return { mine: mine ?? 0, gym: gym ?? 0, mineAtGym: mineAtGym ?? 0, filters };
+}
+
+async function getFilterCounts(supabase: Awaited<ReturnType<typeof createClient>>) {
+  try {
+    const { data, error } = await supabase.rpc('broadcast_audience_counts');
+    return error ? null : parseFilterCounts(data);
+  } catch {
+    return null;
+  }
 }
 
 export async function deleteCommunication(id: string): Promise<void> {
