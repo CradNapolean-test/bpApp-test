@@ -13,7 +13,7 @@ import { parseHostList } from './imageHosts';
 //   Supabase (REST, Auth, Storage uploads, signed photo and voice-note links, Realtime websockets)  *.supabase.co, or the project's own host
 //   Sentry error and performance reports                                                         *.ingest(.de|.us).sentry.io
 //   Open Food Facts, the barcode lookup (lib/openFoodFacts.ts runs in the browser)                world.openfoodfacts.org
-//   The barcode decoder: react-zxing fetches zxing_reader.wasm from jsDelivr and compiles it       fastly.jsdelivr.net, 'wasm-unsafe-eval'
+//   The barcode decoder: served by the app (public/zxing, lib/barcodeWasm.ts) and compiled          'self', 'wasm-unsafe-eval'
 //   Course and exercise videos (lib/utils/videoEmbed.ts makes only these)                          YouTube (nocookie), Vimeo player
 //   Exercise pictures from the owner's list (NEXT_PUBLIC_IMAGE_HOSTS), subdomains included as lib/imageHosts.ts allows them
 // Fonts are served by the app (next/font), the camera is a local stream (no address), and web push, Expo push, Resend and the AI photo
@@ -60,7 +60,6 @@ export function buildCsp(options: { imageHosts?: string | null; supabaseUrl?: st
       'https://*.ingest.de.sentry.io',
       'https://*.ingest.us.sentry.io',
       'https://world.openfoodfacts.org',
-      'https://fastly.jsdelivr.net',
     ],
     'img-src': ["'self'", 'data:', 'blob:', 'https://*.supabase.co', ...supabase, ...extraImages],
     'frame-src': ['https://www.youtube-nocookie.com', 'https://www.youtube.com', 'https://player.vimeo.com'],

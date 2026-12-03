@@ -72,9 +72,10 @@ describe('buildCsp', () => {
   // SE16: what enforcing the policy would otherwise have blocked.
   const directive = (policy: string, name: string) => policy.split('; ').find((d) => d.startsWith(`${name} `)) ?? '';
 
-  it('lets the barcode scanner work: the product lookup, and the decoder it downloads and compiles', () => {
+  it('lets the barcode scanner work: the product lookup, and the decoder the app serves and compiles (no jsDelivr any more)', () => {
     expect(directive(csp, 'connect-src')).toContain('https://world.openfoodfacts.org');
-    expect(directive(csp, 'connect-src')).toContain('https://fastly.jsdelivr.net');
+    expect(directive(csp, 'connect-src')).toContain("'self'");
+    expect(csp).not.toContain('jsdelivr');
     expect(directive(csp, 'script-src')).toContain("'wasm-unsafe-eval'");
   });
 
