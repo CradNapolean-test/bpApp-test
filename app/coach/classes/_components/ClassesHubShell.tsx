@@ -80,17 +80,10 @@ export function ClassesHubShell({
   const [tab, setTabState] = useState<Tab>(() => classesTabFromParams(searchParams.get('tab'), searchParams.get('section')));
   const setTab = (next: Tab) => {
     setTabState(next);
-    writeTabToUrl(TAB_SLUG[next]);
     // The old dashboard link's section=red-flags would send a reload of ?tab=reports back to Red flags; drop it once the coach moves on.
-    try {
-      const url = new URL(window.location.href);
-      if (url.searchParams.get('section') === 'red-flags') {
-        url.searchParams.delete('section');
-        window.history.replaceState(window.history.state, '', url.toString());
-      }
-    } catch {
-      // An address that cannot be rewritten only matters on reload.
-    }
+    writeTabToUrl(TAB_SLUG[next], (params) => {
+      if (params.get('section') === 'red-flags') params.delete('section');
+    });
   };
 
   return (
