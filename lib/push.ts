@@ -24,9 +24,9 @@ import { sendExpoPush } from '@/lib/expoPush';
 export interface PushPayload {
   title: string;
   body: string;
-  // What a PHONE shows instead of `body`, when the body carries someone's own words (a coach's message, their feedback). Browser push is
-  // end-to-end encrypted to the browser; Expo's service and Apple's and Google's behind it are not, so a phone notification says who it
-  // is from and the words stay in the app (as the privacy page says).
+  // What a PHONE shows instead of `body`, when the two should differ. No member notification carries words a coach typed (a message,
+  // feedback, a cancellation's reason), on a browser or a phone: it says who or what, and the words stay in the app. Browser push is
+  // end-to-end encrypted to the browser; Expo's service and Apple's and Google's behind it are not (as the privacy page says).
   phoneBody?: string;
   url?: string;
   // A phone replaces an earlier notification with the same tag instead of stacking them (public/sw.js must pass it to showNotification).

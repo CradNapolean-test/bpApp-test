@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { after } from 'next/server';
 import { pushQuietly, sendPushToClient } from '@/lib/push';
+import { nutritionFeedbackMessage, nutritionFeedbackPush } from '@/lib/nutritionFeedbackPush';
 import { fail, ok } from './result';
 import type { ActionResult } from './result';
 import type { NutritionFeedbackRow } from './types';
@@ -43,20 +44,10 @@ export async function addNutritionFeedback(
 
   try {
     const admin = createAdminClient();
-    const message = photoId ? 'Your coach commented on a meal photo' : 'Your coach left feedback on your food diary';
-    await admin.from('notifications').insert({ client_id: clientId, message });
-    // After the response has gone (SE21: the phones are sent to as well now), so a slow push service never holds up the coach.
-    after(() =>
-      pushQuietly('nutrition feedback', () =>
-        sendPushToClient(clientId, {
-          title: message,
-          body: text.length > 120 ? `${text.slice(0, 117)}...` : text,
-          // The phone shows who it is from, not what it says (lib/push.ts, phoneBody).
-          phoneBody: 'Open the app to read it.',
-          url: '/dashboard?open=nutrition',
-        })
-      )
-    );
+    await admin.from('notifications').insert({ client_id: clientId, message: nutritionFeedbackMessage(!!photoId) });
+    // After the response has gone (SE21: the phones are sent to as well now), so a slow push service never holds up the coach. Who it is
+    // from and what about, never what the coach wrote (lib/nutritionFeedbackPush.ts).
+    after(() => pushQuietly('nutrition feedback', () => sendPushToClient(clientId, nutritionFeedbackPush(!!photoId))));
   } catch {
     /* the feedback itself is saved; a missed notification must not fail it */
   }

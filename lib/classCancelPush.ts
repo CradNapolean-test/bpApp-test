@@ -34,10 +34,10 @@ export function classCancelPayload(input: {
   const said = `${sessionLabel(input.className, input.date, input.startTime)} is cancelled${input.refunded ? '; your credit was refunded' : ''}.`;
   return {
     title: 'Class cancelled',
-    body: reason ? `${said} ${reason.length > 80 ? `${reason.slice(0, 77)}...` : reason}` : said,
-    // The coach's reason is their own words: a phone notification goes through Expo, Apple and Google unencrypted, so it leaves the
-    // reason out (the member reads it in the app). lib/push.ts, phoneBody.
-    ...(reason ? { phoneBody: `${said} Open the app for the details.` } : {}),
+    // The coach's reason is their own words, so neither the browser nor the phone notification carries it: a notification can be read on a
+    // locked screen or a shared computer, and a phone's goes through Expo, Apple and Google unencrypted. The member reads it in the app (the
+    // in-app notification keeps it).
+    body: reason ? `${said} Open the app for the details.` : said,
     url: '/dashboard?open=book',
     // A second cancellation of the same session (say, with a reason added) replaces the first on the phone.
     tag: `class-cancelled-${input.date}-${input.className}`.slice(0, 80),
