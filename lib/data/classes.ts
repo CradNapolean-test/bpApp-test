@@ -4,6 +4,7 @@ import { raise } from './errors';
 import { fail, ok, type ActionResult } from './result';
 import { resolveScopingGymId } from './coach';
 import { checkActiveGym } from './gymGuard';
+import { gymClassNotes, saveClassNote, withClassNote } from './classNotes';
 import { getClientGymId } from './memberships';
 import { after } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
@@ -36,7 +37,9 @@ export async function getClasses(): Promise<ClassRow[]> {
     .order('day_of_week')
     .order('start_time');
   if (error) raise(error);
-  return data ?? [];
+  // The coach note is in the coach-only class_coach_notes (migration 0182), not on the row members read.
+  const notes = await gymClassNotes(supabase, gymId);
+  return (data ?? []).map((c) => withClassNote(c, notes));
 }
 
 // expectedGymId (here and on every write below): the gym the page was drawn for. When the coach's active gym has moved
@@ -54,8 +57,14 @@ export async function createClass(
   if (!user) throw new Error('Not authenticated');
   const gymId = await resolveScopingGymId(supabase);
 
-  const { error } = await supabase.from('classes').insert({ ...fields, coach_id: user.id, gym_id: gymId });
+  // The note is saved apart, in the coach-only class_coach_notes (migration 0182).
+  const { coach_note: note, ...row } = fields;
+  const { data, error } = await supabase.from('classes').insert({ ...row, coach_id: user.id, gym_id: gymId }).select('id').single();
   if (error) raise(error);
+  if (note?.trim()) {
+    const noteError = await saveClassNote(supabase, data.id as string, note);
+    if (noteError) raise(noteError);
+  }
 }
 
 // Creates one class row per {day_of_week, start_time} occurrence, sharing every other
@@ -74,9 +83,17 @@ export async function createClasses(
   if (!user) throw new Error('Not authenticated');
   const gymId = await resolveScopingGymId(supabase);
 
-  const rows = occurrences.map((occ) => ({ ...shared, ...occ, coach_id: user.id, gym_id: gymId }));
-  const { error } = await supabase.from('classes').insert(rows);
+  // The note is saved apart, in the coach-only class_coach_notes (migration 0182).
+  const { coach_note: note, ...sharedRow } = shared;
+  const rows = occurrences.map((occ) => ({ ...sharedRow, ...occ, coach_id: user.id, gym_id: gymId }));
+  const { data, error } = await supabase.from('classes').insert(rows).select('id');
   if (error) raise(error);
+  if (note?.trim()) {
+    for (const created of data ?? []) {
+      const noteError = await saveClassNote(supabase, created.id as string, note);
+      if (noteError) raise(noteError);
+    }
+  }
 }
 
 // Really deletes a session. The database refuses when ANY booking exists (migration 0132): use retireClass for a session with history.
@@ -146,8 +163,17 @@ export async function updateClass(
   const supabase = await createClient();
   const stale = await checkActiveGym(supabase, expectedGymId);
   if (stale) return stale;
-  const { error } = await supabase.from('classes').update(fields).eq('id', classId);
-  return error ? fail(error, 'Could not save that session') : ok();
+  // The note is saved apart, in the coach-only class_coach_notes (migration 0182).
+  const { coach_note: note, ...row } = fields;
+  if (Object.keys(row).length > 0) {
+    const { error } = await supabase.from('classes').update(row).eq('id', classId);
+    if (error) return fail(error, 'Could not save that session');
+  }
+  if ('coach_note' in fields) {
+    const noteError = await saveClassNote(supabase, classId, note ?? null);
+    if (noteError) return fail(noteError, 'Could not save the session note');
+  }
+  return ok();
 }
 // A member's bookings from `sinceDate` onwards: the recent past (the attended sessions shown on the check-in weeks) and everything ahead.
 // It was called getUpcomingBookings but returned every non-cancelled booking ever, which reached the database's 1,000-row limit and
@@ -348,9 +374,11 @@ export async function getScheduleOccurrences(weeksAhead = 3, weeksBack = 0, incl
   // Gym blackout window (0064). If the migration hasn't been applied yet the columns don't
   // exist -- fall back to no blackout rather than failing the whole dashboard load.
   // The timezone (same migration) says when a session has started, for "to mark".
-  const [{ data: classes, error: classesError }, { data: gym }] = await Promise.all([
+  // Coach screens also show each session's note, from the coach-only class_coach_notes (migration 0182).
+  const [{ data: classes, error: classesError }, { data: gym }, notes] = await Promise.all([
     supabase.from('classes').select('*').eq('gym_id', gymId),
     supabase.from('gyms').select('blackout_start, blackout_end, timezone').eq('id', gymId).maybeSingle(),
+    includeCancelled ? gymClassNotes(supabase, gymId) : Promise.resolve(new Map<string, string>()),
   ]);
   if (classesError) raise(classesError);
   const blackoutStart: string | null = gym?.blackout_start ?? null;
@@ -373,7 +401,7 @@ export async function getScheduleOccurrences(weeksAhead = 3, weeksBack = 0, incl
         cutoffHours: c.cutoff_hours,
         blackoutStart,
         blackoutEnd,
-        ...(includeCancelled ? { coachNote: c.coach_note ?? null } : {}),
+        ...(includeCancelled ? { coachNote: notes.get(c.id) ?? c.coach_note ?? null } : {}),
       });
       continue;
     }
@@ -390,7 +418,7 @@ export async function getScheduleOccurrences(weeksAhead = 3, weeksBack = 0, incl
         cutoffHours: c.cutoff_hours,
         blackoutStart,
         blackoutEnd,
-        ...(includeCancelled ? { coachNote: c.coach_note ?? null } : {}),
+        ...(includeCancelled ? { coachNote: notes.get(c.id) ?? c.coach_note ?? null } : {}),
       });
     }
   }

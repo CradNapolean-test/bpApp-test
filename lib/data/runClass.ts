@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server';
 import { getRoster } from './classes';
 import { getMyClients, type CoachClientRow } from './coach';
 import { raise } from './errors';
+import { classNote } from './classNotes';
 import { describeChoices } from '@/lib/workoutSections';
 import { programWeekOn } from '@/lib/utils/checkin';
 import { trackingOf } from '@/lib/workoutTracking';
@@ -68,6 +69,8 @@ export async function getRunClassData(classId: string, date: string): Promise<Ru
   const supabase = await createClient();
   const { data: cls, error: classError } = await supabase.from('classes').select('name, start_time, capacity, credit_cost, coach_note').eq('id', classId).single();
   if (classError || !cls) raise(classError ?? new Error('Class not found'));
+  // The note is in the coach-only class_coach_notes (migration 0182); before it, on the session's row.
+  const coachNote = await classNote(supabase, classId, cls.coach_note ?? null);
 
   const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
   const roster = (await getRoster(classId, date)).filter((r) => r.status !== 'cancelled');
@@ -216,7 +219,7 @@ export async function getRunClassData(classId: string, date: string): Promise<Ru
     startTime: cls.start_time,
     capacity: cls.capacity,
     creditCost: cls.credit_cost,
-    coachNote: cls.coach_note ?? null,
+    coachNote,
     workout: shown
       ? {
           programName: shown.program.name,

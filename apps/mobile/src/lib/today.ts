@@ -17,6 +17,7 @@ import { pickCurrentProgram } from '@ballistic/shared/utils/currentProgram';
 import { memberProgrammeNotice, programmeEnd, type ProgrammeNotice } from '@ballistic/shared/utils/programEnding';
 import { addDays, DEFAULT_TIMEZONE, isoDateInTz, toIsoDate } from '@ballistic/shared/utils/dates';
 
+import { MEMBER_CLASS_COLUMNS } from '@/lib/classes';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
@@ -97,7 +98,7 @@ export function useUpcomingBookings(todayIso: string, enabled: boolean) {
     queryFn: async (): Promise<BookingRow[]> => {
       const { data, error } = await supabase
         .from('bookings')
-        .select('*, class:classes(*)')
+        .select(`*, class:classes(${MEMBER_CLASS_COLUMNS})`)
         .eq('client_id', userId)
         .eq('status', 'booked')
         .gte('booking_date', todayIso)

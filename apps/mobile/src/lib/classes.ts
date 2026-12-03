@@ -9,6 +9,10 @@ import { applyExceptionsAndCounts, generateOccurrences } from '@ballistic/shared
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
+// The session columns a member's screens use. Never '*': the coach's note on a session is for coaches only (it moved to class_coach_notes
+// in migration 0182; until that is applied it is still a column of classes).
+export const MEMBER_CLASS_COLUMNS = 'id, coach_id, gym_id, name, day_of_week, specific_date, start_time, capacity, cutoff_hours, credit_cost, retired_at';
+
 function useUserId() {
   const { session } = useSession();
   const id = session?.user.id;
@@ -27,11 +31,11 @@ export function useSchedule(gymId: string | null, todayIso: string, weeksAhead: 
     enabled: enabled && !!gymId,
     queryFn: async (): Promise<Schedule> => {
       const [classesRes, gymRes] = await Promise.all([
-        supabase.from('classes').select('*').eq('gym_id', gymId!),
+        supabase.from('classes').select(MEMBER_CLASS_COLUMNS).eq('gym_id', gymId!),
         supabase.from('gyms').select('blackout_start, blackout_end').eq('id', gymId!).maybeSingle(),
       ]);
       if (classesRes.error) throw classesRes.error;
-      const classes = (classesRes.data ?? []) as ClassRow[];
+      const classes = (classesRes.data ?? []) as Omit<ClassRow, 'coach_note'>[];
       const blackoutStart: string | null = gymRes.data?.blackout_start ?? null;
       const blackoutEnd: string | null = gymRes.data?.blackout_end ?? null;
 
@@ -61,7 +65,7 @@ export function useMyBookings(todayIso: string, enabled: boolean) {
     queryFn: async (): Promise<BookingRow[]> => {
       const { data, error } = await supabase
         .from('bookings')
-        .select('*, class:classes(*)')
+        .select(`*, class:classes(${MEMBER_CLASS_COLUMNS})`)
         .eq('client_id', userId)
         .in('status', ['booked', 'waitlist'])
         .gte('booking_date', todayIso)

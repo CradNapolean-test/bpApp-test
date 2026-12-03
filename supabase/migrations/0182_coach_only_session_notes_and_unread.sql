@@ -1,0 +1,153 @@
+-- Live review Build 12 (the clean-up), 3 Dec 2026.
+--
+-- 1. A session's coach note is for coaches only.
+-- Before: the note a coach types on a session in the Timetable (CS4) is classes.coach_note. Members read classes (0054, "gym reads
+--   classes": their own gym's sessions), and the phone app's timetable reads every column of it, so the note reached members through the
+--   API (the app never showed it to them, but anyone signed in as a member could read it).
+-- Now: the notes live in a new table, class_coach_notes (class_id, note, updated_at), one row per session that has a note, gone with the
+--   session (on delete cascade). Row Level Security is on and its one rule, "gym coaches manage class_coach_notes", lets a coach whose
+--   active gym is the session's gym read and write it, the same test as the sessions themselves (0054, "gym coaches manage classes").
+--   Members and signed-out callers see nothing. The existing notes are copied over and classes.coach_note is emptied.
+--   classes.coach_note itself stays, always empty: removing it, or taking it away from members, would make the released phone app's
+--   select('*') on classes fail. A trigger, classes_move_coach_note, moves any note still written there (by the web app from before this
+--   build, see "Apply") into class_coach_notes and empties the column again, so a note never sits where members can read it. A later
+--   migration can drop the column once no released phone app reads classes with '*' (the next phone build selects its columns by name).
+--   The web app reads and writes class_coach_notes (lib/data/classNotes.ts), and reads classes.coach_note only while this table is not
+--   there yet.
+--
+-- Apply: AFTER the deploy (either order is safe).
+--   Deploy first: until this is applied the new web app finds no class_coach_notes and reads and writes classes.coach_note, as today.
+--   Applied, the notes are copied (including any written meanwhile) and the app uses the table from its next request.
+--   Applied first: the web app from before this build reads classes.coach_note, now empty, so the Timetable and Run this class show no
+--   notes until the deploy (nothing is lost: they are in class_coach_notes). A note typed in that window is moved by the trigger. Saving a
+--   session there without touching its note sends an empty note, which the trigger leaves alone, so the copied note is kept.
+--
+-- Guard: the migration stops before changing anything when a table or column it uses is missing, or when classes_move_coach_note
+-- already exists with another body. Safe to run twice: "if not exists", "create or replace", the rule and trigger are dropped before they
+-- are made, and the copy skips sessions that already have a row.
+--
+-- PRE-FLIGHT (read-only):
+--   select to_regclass('public.class_coach_notes') as notes_table;
+-- Expected before: null.
+--   select count(*) as sessions,
+--          count(*) filter (where nullif(btrim(coach_note), '') is not null) as with_a_note,
+--          count(*) filter (where coach_note is not null and nullif(btrim(coach_note), '') is null) as blank_notes
+--   from public.classes;
+-- Note the three numbers: with_a_note is how many notes move; blank notes (only spaces) are emptied, not moved.
+--   select tgname from pg_trigger where tgrelid = 'public.classes'::regclass and not tgisinternal order by 1;
+-- Expected before: classes_guard_changes, classes_notify_changes, classes_refuse_delete_with_bookings (and no classes_move_coach_note).
+--
+-- AFTER (read-only):
+--   select (select count(*) from public.class_coach_notes) as notes_moved,
+--          (select count(*) from public.classes where coach_note is not null) as notes_left_on_sessions;
+-- Expected: notes_moved = the PRE-FLIGHT's with_a_note; notes_left_on_sessions = 0.
+--   select c.relrowsecurity as rls_on,
+--          (select string_agg(p.policyname || ' ' || p.cmd, ', ') from pg_policies p
+--           where p.schemaname = 'public' and p.tablename = 'class_coach_notes') as rules,
+--          has_table_privilege('anon', 'public.class_coach_notes', 'select') as signed_out_can_read,
+--          has_table_privilege('authenticated', 'public.class_coach_notes', 'select') as signed_in_can_read
+--   from pg_class c where c.oid = 'public.class_coach_notes'::regclass;
+-- Expected: true, "gym coaches manage class_coach_notes ALL", false, true (the rule then limits it to the gym's coaches).
+--   select p.proname, md5(btrim(regexp_replace(p.prosrc, '\s+', ' ', 'g'))) as body_md5, p.prosecdef, p.proconfig,
+--          has_function_privilege('authenticated', p.oid, 'execute') as signed_in_can_run
+--   from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'classes_move_coach_note';
+-- Expected: one row, eee7e1d563bff8d46f4bdf4bc2ca3991, true, {search_path=public}, false.
+--   (the PRE-FLIGHT's trigger query again)
+-- Expected: the three before, and classes_move_coach_note.
+-- Then, signed in as a coach, open Classes > Timetable: the sessions show their notes as before.
+
+do $guard$
+declare
+  v_md5 text;
+  v_name text;
+begin
+  -- New function: absent, or already this file's (a second run).
+  select md5(btrim(regexp_replace(p.prosrc, '\s+', ' ', 'g'))) into v_md5
+  from pg_proc p
+  where p.pronamespace = 'public'::regnamespace and p.proname = 'classes_move_coach_note';
+  if v_md5 is not null and v_md5 <> 'eee7e1d563bff8d46f4bdf4bc2ca3991' then
+    raise exception 'classes_move_coach_note already exists and is not this file''s (body md5 %), so nothing was changed.', v_md5;
+  end if;
+
+  foreach v_name in array array['public.classes', 'public.profiles'] loop
+    if to_regclass(v_name) is null then
+      raise exception 'table % is missing, so nothing was changed.', v_name;
+    end if;
+  end loop;
+
+  if not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'classes' and column_name = 'coach_note'
+  ) then
+    raise exception 'column classes.coach_note is missing, so nothing was changed.';
+  end if;
+
+  if (select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'my_gym_id') <> 1 then
+    raise exception 'my_gym_id is missing or has more than one version, so nothing was changed.';
+  end if;
+end;
+$guard$;
+
+-- ---- 1. Session notes: coaches only ---------------------------------------------------------------------------------------------------
+
+create table if not exists public.class_coach_notes (
+  class_id uuid primary key references public.classes(id) on delete cascade,
+  note text not null check (btrim(note) <> ''),
+  updated_at timestamptz not null default now()
+);
+
+comment on table public.class_coach_notes is
+  'A session''s coach note (the Timetable''s note on a session), readable and writable only by coaches whose active gym is the session''s gym. Moved here from classes.coach_note, which members can read (migration 0182).';
+
+alter table public.class_coach_notes enable row level security;
+
+drop policy if exists "gym coaches manage class_coach_notes" on public.class_coach_notes;
+create policy "gym coaches manage class_coach_notes"
+  on public.class_coach_notes for all
+  to authenticated
+  using (exists (select 1 from public.classes c where c.id = class_coach_notes.class_id and c.gym_id = public.my_gym_id()))
+  with check (exists (select 1 from public.classes c where c.id = class_coach_notes.class_id and c.gym_id = public.my_gym_id()));
+
+revoke all on table public.class_coach_notes from public, anon, authenticated;
+grant select, insert, update, delete on table public.class_coach_notes to authenticated;
+
+-- Any note still written to classes.coach_note goes to class_coach_notes, and the column is emptied again. An empty or blank note leaves
+-- the saved one alone (the web app from before this build sends an empty note when a session is saved without one, and it reads notes
+-- from the column, where there are none any more). Runs after the row is written, so a new session exists for the note to point at.
+create or replace function public.classes_move_coach_note()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $fn$
+begin
+  if nullif(btrim(new.coach_note), '') is not null then
+    insert into class_coach_notes (class_id, note, updated_at)
+    values (new.id, btrim(new.coach_note), now())
+    on conflict (class_id) do update set note = excluded.note, updated_at = excluded.updated_at;
+  end if;
+  update classes set coach_note = null where id = new.id;
+  return null;
+end;
+$fn$;
+
+revoke execute on function public.classes_move_coach_note() from public, anon, authenticated;
+
+drop trigger if exists classes_move_coach_note on public.classes;
+create trigger classes_move_coach_note
+  after insert or update of coach_note on public.classes
+  for each row
+  when (new.coach_note is not null)
+  execute function public.classes_move_coach_note();
+
+-- The notes there today, then the column emptied (the trigger is not run for this: it only runs when a note is set).
+insert into public.class_coach_notes (class_id, note)
+select c.id, btrim(c.coach_note)
+from public.classes c
+where nullif(btrim(c.coach_note), '') is not null
+on conflict (class_id) do nothing;
+
+update public.classes set coach_note = null where coach_note is not null;
+
+-- The API sees the new table straight away.
+notify pgrst, 'reload schema';
