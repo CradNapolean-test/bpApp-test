@@ -31,7 +31,9 @@ export function useSchedule(gymId: string | null, todayIso: string, weeksAhead: 
     enabled: enabled && !!gymId,
     queryFn: async (): Promise<Schedule> => {
       const [classesRes, gymRes] = await Promise.all([
-        supabase.from('classes').select(MEMBER_CLASS_COLUMNS).eq('gym_id', gymId!),
+        // A retired session (migration 0132) keeps its history but is not on the timetable and cannot be booked: the same filter as the
+        // web's getClasses.
+        supabase.from('classes').select(MEMBER_CLASS_COLUMNS).eq('gym_id', gymId!).is('retired_at', null),
         supabase.from('gyms').select('blackout_start, blackout_end').eq('id', gymId!).maybeSingle(),
       ]);
       if (classesRes.error) throw classesRes.error;
