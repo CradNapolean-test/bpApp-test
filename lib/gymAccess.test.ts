@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { LOGIN_OFF, mayDisableLogin, mayEnableLogin, mayMakeResetLink, mayManageGym, removedFromThisGym } from './gymAccess';
+import {
+  LOGIN_OFF,
+  mayDisableLogin,
+  mayEnableLogin,
+  mayMakeResetLink,
+  mayManageGym,
+  mayReAddSwitchedOffCoach,
+  removedFromThisGym,
+  SWITCHED_OFF_ELSEWHERE,
+} from './gymAccess';
 
 describe('mayManageGym', () => {
   it('lets the owner of the gym\'s organisation manage it', () => {
@@ -88,5 +97,24 @@ describe('removedFromThisGym (Build 4 follow-up)', () => {
   it('refuses another gym, and a coach with no removal on record', () => {
     expect(removedFromThisGym('gym-a', 'gym-b').ok).toBe(false);
     expect(removedFromThisGym(null, 'gym-a').ok).toBe(false);
+  });
+});
+
+describe('mayReAddSwitchedOffCoach (Build 13: Add coach by email, run by the owner)', () => {
+  it("lets the owner bring back a coach their own organisation removed", () => {
+    expect(mayReAddSwitchedOffCoach({ gymOrganisationId: 'org-a' }, 'org-a')).toEqual({ ok: true });
+  });
+
+  it('lets the owner add a switched-off coach who has never been in a gym (no removal on record)', () => {
+    expect(mayReAddSwitchedOffCoach(null, 'org-a')).toEqual({ ok: true });
+  });
+
+  it('refuses a coach another organisation removed, or whose removing gym is gone, with a clear message', () => {
+    expect(mayReAddSwitchedOffCoach({ gymOrganisationId: 'org-b' }, 'org-a')).toEqual({ ok: false, error: SWITCHED_OFF_ELSEWHERE });
+    expect(mayReAddSwitchedOffCoach({ gymOrganisationId: null }, 'org-a').ok).toBe(false);
+  });
+
+  it('refuses when the caller has no organisation, even against a gym with none', () => {
+    expect(mayReAddSwitchedOffCoach({ gymOrganisationId: null }, null).ok).toBe(false);
   });
 });

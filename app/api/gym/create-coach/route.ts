@@ -5,7 +5,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { GYM_CHANGED_MESSAGE, gymMatches } from '@/lib/data/gymGuard';
 import { ACCOUNT_NOT_ADDED, createAccountWithRollback, isValidEmail, normaliseEmail } from '@/lib/accountCreation';
 import { authSteps, makePasswordSetLink, requestOrigin } from '@/lib/accountsServer';
-import { LOGIN_ON, mayEnableLogin, mayManageGym } from '@/lib/gymAccess';
+import { LOGIN_ON, mayEnableLogin, mayManageGym, mayReAddSwitchedOffCoach } from '@/lib/gymAccess';
 import { prettyName } from '@/lib/gymNames';
 import { recordSignInLink } from '@/lib/signInLinks';
 
@@ -82,6 +82,32 @@ export async function POST(request: Request) {
     }
     // A switched-off login comes back only through the owner (it was switched off because they were removed from their last gym).
     if (existing.deactivated_at && !isOwner) return NextResponse.json({ error: ACCOUNT_NOT_ADDED }, { status: 409 });
+    if (existing.deactivated_at) {
+      // And only by the owner of the organisation that removed them: their last removal on record must be from one of this owner's gyms,
+      // unless they have none (never in a gym). Checked before anything changes. The deactivate route's own rule stays as it is.
+      const { data: lastRemoval, error: removalError } = await admin
+        .from('staff_activity')
+        .select('gym_id')
+        .eq('coach_id', existing.id)
+        .eq('action', 'coach_removed')
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      const removedGymId = (lastRemoval?.gym_id as string | null | undefined) ?? null;
+      const { data: removedGym, error: gymError } = removedGymId
+        ? await admin.from('gyms').select('organisation_id').eq('id', removedGymId).maybeSingle()
+        : { data: null, error: null };
+      if (removalError || gymError) {
+        Sentry.captureException(new Error(`create-coach (staff record): ${(removalError ?? gymError)?.message}`), { tags: { area: 'accounts' } });
+        return NextResponse.json({ error: 'Could not check that coach. Please try again.' }, { status: 500 });
+      }
+      const verdict = mayReAddSwitchedOffCoach(
+        lastRemoval ? { gymOrganisationId: (removedGym?.organisation_id as string | null | undefined) ?? null } : null,
+        (callerProfile?.organisation_id as string | null | undefined) ?? null
+      );
+      if (!verdict.ok) return NextResponse.json({ error: verdict.error }, { status: 403 });
+    }
     const { error: membershipError } = isOwner
       ? await supabase.rpc('owner_add_coach_to_gym', { p_gym: gymId, p_coach: existing.id, p_is_admin: false })
       : await supabase.rpc('add_coach_to_gym', { p_coach_id: existing.id, p_is_admin: false });

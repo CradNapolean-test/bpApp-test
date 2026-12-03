@@ -52,6 +52,19 @@ export function removedFromThisGym(lastRemovedGymId: string | null, gymId: strin
   return { ok: false, error: 'This coach was not removed from this gym.' };
 }
 
+export const SWITCHED_OFF_ELSEWHERE =
+  "This coach's login was switched off when a gym outside your organisation removed them, so they can't be added here.";
+
+// Add coach by email, run by the owner, for a coach whose login is switched off (they were removed from their last gym). Only the
+// organisation that removed them can bring them back: their last removal on record (staff_activity's coach_removed, migration 0176) must
+// be from a gym of the owner's own organisation. `lastRemoval` is null when there is no removal on record: the coach has never been in a
+// gym, so no other organisation has a say. A removal whose gym no longer exists (organisation unknown) is refused.
+export function mayReAddSwitchedOffCoach(lastRemoval: { gymOrganisationId: string | null } | null, myOrganisationId: string | null): LoginChange {
+  if (lastRemoval === null) return { ok: true };
+  if (myOrganisationId && lastRemoval.gymOrganisationId === myOrganisationId) return { ok: true };
+  return { ok: false, error: SWITCHED_OFF_ELSEWHERE };
+}
+
 export interface ResetLinkFacts {
   callerId: string;
   // The caller is a gym admin of the member's gym.
