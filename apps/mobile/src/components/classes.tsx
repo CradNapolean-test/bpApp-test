@@ -1,6 +1,6 @@
 import { Link, useRouter } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { ScrollView, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { ScrollView, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import type { BookingRow, ClientMembershipRow, ScheduleOccurrence } from '@ballistic/shared/data/types';
@@ -174,8 +174,13 @@ export function DayStrip({ days, selected, sessionDates, bookedDates, waitlistDa
 
 // ---------- one session in the list ----------
 // `place` is the member's place in the queue when they are on this session's waitlist ("2nd in the queue", BK5), null when not known.
+// Below this screen width the button goes under the class name instead of beside it: at 320 px a button such as "On waitlist" left the
+// name about 70 px, so a long word in it broke in the middle.
+const SLOT_NARROW_WIDTH = 360;
+
 export function SessionSlot({ occ, existing, place, onBook, onManage }: { occ: ScheduleOccurrence; existing: BookingRow | undefined; place: string | null; onBook: () => void; onManage: () => void }) {
   const t = useTheme();
+  const narrow = useWindowDimensions().width < SLOT_NARROW_WIDTH;
   const state = slotState(occ, existing);
   const s = spots(occ);
   // "9:30am" -> big "9:30" over a small "am".
@@ -186,6 +191,14 @@ export function SessionSlot({ occ, existing, place, onBook, onManage }: { occ: S
       <AppText style={{ color, fontWeight: '800' }}>{label}</AppText>
     </Pressable>
   );
+  const action =
+    state === 'booked'
+      ? pill('Booked ✓', t.success, 'rgba(16,185,129,0.15)', onManage)
+      : state === 'waitlisted'
+        ? pill('On waitlist', t.warning, 'rgba(245,158,11,0.15)', onManage)
+        : state === 'full'
+          ? pill('Waitlist', t.warning, 'transparent', onBook, t.warning)
+          : pill('Book', t.accentForeground, t.accent, onBook);
   const chipBg = s.full ? 'rgba(239,68,68,0.12)' : s.scarce ? 'rgba(245,158,11,0.15)' : t.accentSoft;
   const chipFg = s.full ? t.danger : s.scarce ? t.warning : t.accentStrong;
   return (
@@ -194,23 +207,20 @@ export function SessionSlot({ occ, existing, place, onBook, onManage }: { occ: S
         <AppText style={{ fontSize: 20, fontWeight: '800' }}>{m ? m[1] : time}</AppText>
         {m ? <AppText style={{ fontSize: 12, color: t.muted }}>{m[2].toLowerCase()}</AppText> : null}
       </View>
-      <View style={{ flex: 1, minWidth: 0, gap: 4, alignItems: 'flex-start' }}>
+      <View style={{ flex: 1, minWidth: 0, gap: narrow ? 8 : 4, alignItems: 'flex-start' }}>
         <AppText style={{ fontSize: 15, fontWeight: '800' }} numberOfLines={2}>{occ.className}</AppText>
-        {state === 'waitlisted' && place ? (
-          <AppText style={{ fontSize: 12, fontWeight: '700', color: t.warning }}>{place}</AppText>
-        ) : (
-          <View style={{ borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3, backgroundColor: chipBg }}>
-            <AppText style={{ fontSize: 12, fontWeight: '700', color: chipFg }}>{s.full ? 'Full' : `${s.left} left`}</AppText>
-          </View>
-        )}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+          {state === 'waitlisted' && place ? (
+            <AppText style={{ fontSize: 12, fontWeight: '700', color: t.warning }}>{place}</AppText>
+          ) : (
+            <View style={{ borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3, backgroundColor: chipBg }}>
+              <AppText style={{ fontSize: 12, fontWeight: '700', color: chipFg }}>{s.full ? 'Full' : `${s.left} left`}</AppText>
+            </View>
+          )}
+          {narrow ? action : null}
+        </View>
       </View>
-      {state === 'booked'
-        ? pill('Booked ✓', t.success, 'rgba(16,185,129,0.15)', onManage)
-        : state === 'waitlisted'
-          ? pill('On waitlist', t.warning, 'rgba(245,158,11,0.15)', onManage)
-          : state === 'full'
-            ? pill('Waitlist', t.warning, 'transparent', onBook, t.warning)
-            : pill('Book', t.accentForeground, t.accent, onBook)}
+      {narrow ? null : action}
     </View>
   );
 }
