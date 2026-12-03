@@ -7,7 +7,6 @@ export type BroadcastChannel = 'message' | 'email' | 'both';
 export type BroadcastTarget = 'my_clients' | 'gym' | 'group';
 
 const people = (n: number) => `${n} member${n === 1 ? '' : 's'}`;
-const clients = (n: number) => `${n} client${n === 1 ? '' : 's'}`;
 
 export function channelPhrase(channel: BroadcastChannel): string {
   return channel === 'message' ? 'by message' : channel === 'email' ? 'by email' : 'by message and email';
@@ -51,10 +50,10 @@ export function broadcastReach(input: { target: BroadcastTarget; channel: Broadc
 // The line under "Whole gym" that says who gets what.
 export function gymAudienceNote(channel: BroadcastChannel): string {
   if (channel === 'message') {
-    return "In the app, a whole-gym message only goes into your own clients' chats. Choose Email or Both to reach everyone, other coaches' clients too.";
+    return "In the app, a whole-gym message only goes into your own members' chats. Choose Email or Both to reach everyone, other coaches' members too.";
   }
-  if (channel === 'email') return "The email goes to everyone at the gym, other coaches' clients too.";
-  return "The email goes to everyone at the gym, other coaches' clients too. The in-app message only goes into your own clients' chats.";
+  if (channel === 'email') return "The email goes to everyone at the gym, other coaches' members too.";
+  return "The email goes to everyone at the gym, other coaches' members too. The in-app message only goes into your own members' chats.";
 }
 
 // "This will message 12 clients." above the send button (or "Goes to … each week." for a repeating one). A narrower audience (RO11) says
@@ -84,12 +83,12 @@ export function reachLine(input: {
   const weekly = repeat ? ' each week' : '';
   if (target === 'gym' && channel === 'both') {
     return repeat
-      ? `Each week this emails ${clients(reach.emailed)}${at} and messages your own ${reach.messaged} in the app.`
-      : `This will email ${clients(reach.emailed)}${at} and message your own ${reach.messaged} in the app.`;
+      ? `Each week this emails ${people(reach.emailed)}${at} and messages your own ${reach.messaged} in the app.`
+      : `This will email ${people(reach.emailed)}${at} and message your own ${reach.messaged} in the app.`;
   }
   const count = channel === 'email' ? reach.emailed : reach.messaged;
   const verb = repeat ? 'Goes to' : channel === 'email' ? 'This will email' : 'This will message';
-  return `${verb} ${clients(count)}${at}${weekly}.`;
+  return `${verb} ${people(count)}${at}${weekly}.`;
 }
 
 export interface BroadcastConfirmation {
@@ -115,8 +114,7 @@ export function broadcastConfirmation(input: {
   const gym = gymName ?? 'the gym';
   const filter = target === 'group' ? null : (input.filter ?? null);
   const who = filter ? ` ${FILTER_PHRASE[filter]}` : '';
-  // A narrower audience is new wording, so it says "members"; the three audiences of before keep their words.
-  const own = filter ? 'members' : 'clients';
+  const own = 'members';
   // D21: in the app, a whole-gym broadcast only goes into the coach's own clients' chats; the email goes to everyone.
   const audience =
     target === 'gym'

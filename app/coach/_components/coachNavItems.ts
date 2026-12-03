@@ -9,7 +9,7 @@ import { Briefcase, CalendarDays, Dumbbell, LayoutDashboard, MessageSquare, User
 // packs, events, rewards, feedback) into one place.
 export const COACH_NAV = [
   { href: '/coach', label: 'Dashboard', Icon: LayoutDashboard },
-  { href: '/coach/clients', label: 'Clients', Icon: Users },
+  { href: '/coach/clients', label: 'Members', Icon: Users },
   { href: '/coach/classes', label: 'Classes', Icon: CalendarDays },
   { href: '/coach/messages', label: 'Messages', Icon: MessageSquare },
   { href: '/coach/library', label: 'Library', Icon: Dumbbell },

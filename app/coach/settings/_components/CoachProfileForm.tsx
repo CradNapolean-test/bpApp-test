@@ -45,7 +45,7 @@ export function CoachProfileForm({ initialName, logoUrl }: { initialName: string
       <form onSubmit={handleSubmit} className="space-y-3">
         <h3 className="text-lg font-extrabold text-black dark:text-zinc-50">Coach profile</h3>
         <p className="text-xs text-zinc-500">
-          Shown to your clients in place of &quot;Your coach&quot;.
+          Shown to your members in place of &quot;Your coach&quot;.
         </p>
         <input
           type="text"

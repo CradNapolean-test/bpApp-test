@@ -86,7 +86,7 @@ export default async function CoachClientsPage({ searchParams }: { searchParams:
         eyebrow={
           <span className="max-sm:hidden">{`${clients.length} member${clients.length === 1 ? '' : 's'} with you${gymClients ? `, ${gymClients.length} in the gym` : ''}`}</span>
         }
-        title="Clients"
+        title="Members"
         actions={
           <>
             <AddClientButton />

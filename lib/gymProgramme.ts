@@ -331,7 +331,7 @@ export function deleteTemplateConfirmation(
   gym: Pick<GymProgramme, 'gymName' | 'isOpen'> | undefined,
   scheduled: ScheduledStart[]
 ): { title: string; body: string } {
-  let body = 'This removes every week, day and exercise in the template. Clients who already started this programme keep their own copy.';
+  let body = 'This removes every week, day and exercise in the template. Members who already started this programme keep their own copy.';
   if (gym?.isOpen) body += ` It’s the gym programme at ${gymOf(gym)}, so members who join from now on won’t get it.`;
   const starts = [...scheduled].sort((a, b) => a.start_date.localeCompare(b.start_date));
   if (starts.length === 1) {

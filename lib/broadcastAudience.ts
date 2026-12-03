@@ -98,12 +98,12 @@ export function inKeptScope(
   return parsed.scope === 'my_clients' ? person.coachId === broadcast.coachId : person.gymId === broadcast.gymId;
 }
 
-// The history line's audience: "Their own clients" stays as it is today; a narrower one adds its rule.
+// The history line's audience: "Their own members"; a narrower one adds its rule.
 export function storedTargetLabel(target: string, groupName: string | null): string {
   const parsed = parseBroadcastTarget(target);
   if (!parsed) return 'Unknown audience';
   if (parsed.scope === 'group') return groupName ?? '(deleted group)';
-  const base = parsed.scope === 'my_clients' ? (parsed.filter ? 'Their own members' : 'Their own clients') : 'Whole gym';
+  const base = parsed.scope === 'my_clients' ? 'Their own members' : 'Whole gym';
   return parsed.filter ? `${base}: ${filterLabel(parsed.filter).toLowerCase()}` : base;
 }
 

@@ -176,7 +176,7 @@ export function CreditPackManager({
   async function handleDelete(id: string, packName: string) {
     const ok = await confirm({
       title: `Delete “${packName}”?`,
-      body: 'Clients who already received this pack keep the credits they were granted -- this only removes it from what you can grant going forward.',
+      body: 'Members who already received this pack keep the credits they were granted. This only removes it from what you can grant from now on.',
       destructive: true,
     });
     if (!ok) return;
@@ -203,7 +203,7 @@ export function CreditPackManager({
         <EmptyState
           icon={Sparkles}
           title="No credit packs yet"
-          hint="Packs are one-off bundles of credits you can grant to a client -- useful for drop-ins who aren't on a recurring membership."
+          hint="Packs are one-off bundles of credits you can grant to a member: useful for drop-ins who aren't on a recurring membership."
         />
       ) : (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">

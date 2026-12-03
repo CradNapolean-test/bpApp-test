@@ -460,7 +460,7 @@ export function FormsTab({
                   <FileText className="h-4 w-4" />
                 </span>
                 <span className="text-sm font-medium text-black dark:text-zinc-50">{a.template.name}</span>
-                <span className="ml-auto shrink-0 text-xs text-zinc-500">waiting on client</span>
+                <span className="ml-auto shrink-0 text-xs text-zinc-500">waiting on member</span>
               </div>
             ) : (
               <div key={a.id} data-form className="rounded-[20px] border border-black/[.08] bg-card p-4 dark:border-white/10">

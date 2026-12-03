@@ -146,7 +146,7 @@ export function OverviewPane({ data }: { data: BusinessOverview }) {
               ))}
               {data.noPlan.length > 8 && (
                 <Link href="/coach/clients?filter=noplan" className={`${coachRow} flex min-h-11 items-center text-sm font-bold text-accent`}>
-                  and {data.noPlan.length - 8} more on Clients
+                  and {data.noPlan.length - 8} more on Members
                 </Link>
               )}
             </CoachSection>

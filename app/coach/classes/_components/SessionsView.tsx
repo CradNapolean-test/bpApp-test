@@ -217,7 +217,7 @@ export function SessionsView({
         }
         return result;
       },
-      { success: credits > 0 ? 'Credit added and booked in' : 'Client added' }
+      { success: credits > 0 ? 'Credit added and booked in' : 'Member added' }
     );
   }
 

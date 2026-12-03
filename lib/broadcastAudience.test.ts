@@ -60,7 +60,7 @@ describe('the database\'s counts', () => {
 
 describe('wording', () => {
   it('the history names the narrower audience; today\'s keep their words', () => {
-    expect(storedTargetLabel('my_clients', null)).toBe('Their own clients');
+    expect(storedTargetLabel('my_clients', null)).toBe('Their own members');
     expect(storedTargetLabel('gym', null)).toBe('Whole gym');
     expect(storedTargetLabel('all_clients', null)).toBe('Whole gym');
     expect(storedTargetLabel('group', 'Morning crew')).toBe('Morning crew');

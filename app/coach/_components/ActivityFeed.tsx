@@ -37,7 +37,7 @@ export function ActivityFeed({
     <section ref={root} className="overflow-hidden rounded-[20px] border border-black/[.08] bg-card dark:border-white/10">
       <h2 className="px-5 pb-3.5 pt-[18px] text-lg font-extrabold text-black sm:px-6 dark:text-zinc-50">Latest activity</h2>
       {items.length === 0 ? (
-        <EmptyState icon={Activity} title="Nothing recent" hint="Client activity will show up here as it happens." compact />
+        <EmptyState icon={Activity} title="Nothing recent" hint="Member activity will show up here as it happens." compact />
       ) : (
         <div className="px-2 pb-2 sm:px-3">
           <ExpandableList
@@ -46,7 +46,7 @@ export function ActivityFeed({
             className=""
             itemKey={(item, i) => `${item.clientId}-${i}`}
             render={(item) => {
-              const name = nameById.get(item.clientId) ?? 'A client';
+              const name = nameById.get(item.clientId) ?? 'A member';
               return (
                 <Link
                   data-stagger

@@ -123,8 +123,8 @@ export function GroupsManager({
                         <input
                           value={search}
                           onChange={(e) => setSearch(e.target.value)}
-                          placeholder="Search clients"
-                          aria-label="Search clients"
+                          placeholder="Search members"
+                          aria-label="Search members"
                           className="min-w-0 flex-1 rounded-xl border border-black/[.16] bg-transparent px-3 py-2 text-sm dark:border-white/10"
                         />
                         <button
@@ -158,8 +158,8 @@ export function GroupsManager({
                         </label>
                       );
                     })}
-                    {clients.length === 0 && <p className="text-xs text-zinc-500">No clients yet.</p>}
-                    {clients.length > 0 && shownClients.length === 0 && <p className="text-xs text-zinc-500">No clients match that search.</p>}
+                    {clients.length === 0 && <p className="text-xs text-zinc-500">No members yet.</p>}
+                    {clients.length > 0 && shownClients.length === 0 && <p className="text-xs text-zinc-500">No members match that search.</p>}
                   </div>
                 )}
               </div>

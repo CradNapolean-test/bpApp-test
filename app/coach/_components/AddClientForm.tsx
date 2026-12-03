@@ -35,7 +35,7 @@ export function AddClientForm() {
       const body = await res.json();
 
       if (!res.ok) {
-        const message = body.error ?? 'Failed to create client';
+        const message = body.error ?? 'Could not add the member';
         setError(message);
         toast.error(message);
         return;
@@ -43,7 +43,7 @@ export function AddClientForm() {
 
       setCreated({ email: body.email, link: body.link ?? null, warning: body.warning ?? null });
       setEmail('');
-      toast.success('Client created');
+      toast.success('Member added');
       router.refresh();
     } catch {
       // A network failure never reached the JSON parse above, so it had no path to the
@@ -57,14 +57,14 @@ export function AddClientForm() {
   }
 
   if (created) {
-    return <SetPasswordLinkCard title="Client created" who="member" email={created.email} link={created.link} warning={created.warning} onAnother={() => setCreated(null)} />;
+    return <SetPasswordLinkCard title="Member added" who="member" email={created.email} link={created.link} warning={created.warning} onAnother={() => setCreated(null)} />;
   }
 
   return (
     <form onSubmit={handleSubmit} className="space-y-3">
       <div className="space-y-1">
         <label htmlFor="client-email" className="text-sm font-medium text-zinc-500">
-          New client email
+          New member&apos;s email
         </label>
         <input
           id="client-email"
@@ -80,7 +80,7 @@ export function AddClientForm() {
         disabled={submitting}
         className="h-11 w-full rounded-xl bg-accent text-sm font-extrabold text-accent-foreground hover:opacity-90 disabled:opacity-50"
       >
-        {submitting ? 'Adding…' : 'Add client'}
+        {submitting ? 'Adding…' : 'Add member'}
       </button>
       {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
     </form>

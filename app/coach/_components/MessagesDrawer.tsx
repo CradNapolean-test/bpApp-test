@@ -127,7 +127,7 @@ export function MessagesDrawer({ currentUserId, onClose }: { currentUserId: stri
                 clientId={selected}
                 initialMessages={messages}
                 currentUserId={currentUserId}
-                otherPartyName={selectedClient?.client_name ?? 'Client'}
+                otherPartyName={selectedClient?.client_name ?? 'Member'}
                 fill
                 narrow
                 draftKey={`coach-${selected}`}

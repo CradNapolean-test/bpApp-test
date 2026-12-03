@@ -13,10 +13,10 @@ import {
 } from './broadcastSend';
 
 describe('broadcastConfirmation (R25)', () => {
-  it('asks with the count and the channel, even for a coach\'s own clients', () => {
+  it('asks with the count and the channel, even for a coach\'s own members', () => {
     const c = broadcastConfirmation({ count: 12, channel: 'message', target: 'my_clients' });
     expect(c.title).toBe('Send to 12 members by message?');
-    expect(c.body).toMatch(/your own clients/);
+    expect(c.body).toMatch(/your own members/);
     expect(c.destructive).toBe(false);
   });
 
@@ -24,7 +24,7 @@ describe('broadcastConfirmation (R25)', () => {
     const email = broadcastConfirmation({ count: 90, channel: 'email', target: 'gym' });
     expect(email.title).toBe('Send to 90 members by email?');
     expect(email.body).toMatch(/cannot be recalled/);
-    expect(email.body).toMatch(/other coaches' clients/);
+    expect(email.body).toMatch(/other coaches' members/);
     expect(email.destructive).toBe(true);
     expect(email.confirmLabel).toBe('Send email');
     expect(broadcastConfirmation({ count: 1, channel: 'both', target: 'group', groupName: 'Morning crew' }).title).toBe('Send to 1 member by message and email?');
@@ -37,21 +37,21 @@ describe('broadcastConfirmation (R25)', () => {
     expect(broadcastConfirmation({ count: 40, channel: 'email', target: 'gym' }).body).toMatch(/everyone at the gym/);
   });
 
-  it('says a whole-gym message only reaches the coach\'s own clients in the app (D21)', () => {
+  it('says a whole-gym message only reaches the coach\'s own members in the app (D21)', () => {
     const message = broadcastConfirmation({ count: 12, channel: 'message', target: 'gym', gymName: 'Northside' });
     expect(message.title).toBe('Send to 12 members by message?');
-    expect(message.body).toMatch(/your own clients at Northside only/);
+    expect(message.body).toMatch(/your own members at Northside only/);
     expect(message.body).not.toMatch(/everyone/);
     const both = broadcastConfirmation({ count: 40, channel: 'both', target: 'gym' });
     expect(both.body).toMatch(/everyone at the gym by email/);
-    expect(both.body).toMatch(/your own clients' chats in the app/);
+    expect(both.body).toMatch(/your own members' chats in the app/);
   });
 });
 
 describe('broadcastReach and its wording (D21)', () => {
   const counts = { mine: 15, gym: 40, mineAtGym: 12 };
 
-  it('a whole-gym message reaches only the coach\'s own clients at the gym in the app', () => {
+  it('a whole-gym message reaches only the coach\'s own members at the gym in the app', () => {
     expect(broadcastReach({ target: 'gym', channel: 'message', counts, groupCount: 0 })).toEqual({ messaged: 12, emailed: 0, total: 12 });
   });
 
@@ -60,13 +60,13 @@ describe('broadcastReach and its wording (D21)', () => {
     expect(broadcastReach({ target: 'gym', channel: 'both', counts, groupCount: 0 })).toEqual({ messaged: 12, emailed: 40, total: 40 });
   });
 
-  it('own clients and groups reach the same people both ways', () => {
+  it('own members and groups reach the same people both ways', () => {
     expect(broadcastReach({ target: 'my_clients', channel: 'both', counts, groupCount: 0 })).toEqual({ messaged: 15, emailed: 15, total: 15 });
     expect(broadcastReach({ target: 'group', channel: 'message', counts, groupCount: 7 })).toEqual({ messaged: 7, emailed: 0, total: 7 });
   });
 
   it('the note under Whole gym follows the channel', () => {
-    expect(gymAudienceNote('message')).toMatch(/only goes into your own clients' chats/);
+    expect(gymAudienceNote('message')).toMatch(/only goes into your own members' chats/);
     expect(gymAudienceNote('email')).toMatch(/everyone at the gym/);
     expect(gymAudienceNote('email')).not.toMatch(/in-app/);
     expect(gymAudienceNote('both')).toMatch(/everyone at the gym.*in-app message only goes into your own/);
@@ -74,11 +74,11 @@ describe('broadcastReach and its wording (D21)', () => {
 
   it('the count line says who is messaged and who is emailed', () => {
     const reach = (target: 'gym' | 'my_clients', channel: 'message' | 'email' | 'both') => broadcastReach({ target, channel, counts, groupCount: 0 });
-    expect(reachLine({ target: 'gym', channel: 'message', reach: reach('gym', 'message'), repeat: false, gymName: 'Worsley' })).toBe('This will message 12 clients at Worsley.');
-    expect(reachLine({ target: 'gym', channel: 'email', reach: reach('gym', 'email'), repeat: false })).toBe('This will email 40 clients.');
-    expect(reachLine({ target: 'gym', channel: 'both', reach: reach('gym', 'both'), repeat: false })).toBe('This will email 40 clients and message your own 12 in the app.');
-    expect(reachLine({ target: 'gym', channel: 'both', reach: reach('gym', 'both'), repeat: true })).toBe('Each week this emails 40 clients and messages your own 12 in the app.');
-    expect(reachLine({ target: 'my_clients', channel: 'message', reach: reach('my_clients', 'message'), repeat: true })).toBe('Goes to 15 clients each week.');
+    expect(reachLine({ target: 'gym', channel: 'message', reach: reach('gym', 'message'), repeat: false, gymName: 'Worsley' })).toBe('This will message 12 members at Worsley.');
+    expect(reachLine({ target: 'gym', channel: 'email', reach: reach('gym', 'email'), repeat: false })).toBe('This will email 40 members.');
+    expect(reachLine({ target: 'gym', channel: 'both', reach: reach('gym', 'both'), repeat: false })).toBe('This will email 40 members and message your own 12 in the app.');
+    expect(reachLine({ target: 'gym', channel: 'both', reach: reach('gym', 'both'), repeat: true })).toBe('Each week this emails 40 members and messages your own 12 in the app.');
+    expect(reachLine({ target: 'my_clients', channel: 'message', reach: reach('my_clients', 'message'), repeat: true })).toBe('Goes to 15 members each week.');
   });
 });
 
@@ -127,11 +127,11 @@ describe('narrower audiences (RO11)', () => {
     expect([own.body, gym.body, gymMessage.body].join(' ')).not.toMatch(/client/);
   });
 
-  it("a group is never narrowed, and today's wording is unchanged without a rule", () => {
+  it("a group is never narrowed, and and without a rule it still says members", () => {
     expect(broadcastConfirmation({ count: 4, channel: 'message', target: 'group', groupName: 'Morning crew', filter: 'plan_ended' }).body).toMatch(/the group "Morning crew"\. /);
-    expect(broadcastConfirmation({ count: 12, channel: 'message', target: 'my_clients', filter: null }).body).toMatch(/your own clients\./);
+    expect(broadcastConfirmation({ count: 12, channel: 'message', target: 'my_clients', filter: null }).body).toMatch(/your own members\./);
     const r = broadcastReach({ target: 'group', channel: 'message', counts, groupCount: 4 });
-    expect(reachLine({ target: 'group', channel: 'message', reach: r, repeat: false, filter: 'plan_ended' })).toBe('This will message 4 clients.');
+    expect(reachLine({ target: 'group', channel: 'message', reach: r, repeat: false, filter: 'plan_ended' })).toBe('This will message 4 members.');
   });
 });
 

@@ -26,7 +26,7 @@ export function AddClientButton() {
       {open && (
         <div
           role="dialog"
-          aria-label="Add client"
+          aria-label="Add member"
           className="absolute right-0 z-20 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-[20px] border border-black/[.08] bg-card p-4 shadow-xl dark:border-white/10"
         >
           <AddClientForm />

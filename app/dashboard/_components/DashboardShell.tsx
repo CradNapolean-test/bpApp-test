@@ -737,7 +737,7 @@ export function DashboardShell({
     )}
     <div className="mb-6 mt-2 space-y-4 md:mb-0 lg:mt-0">
       <Link href="/coach/clients" className="inline-flex min-h-11 items-center gap-1.5 text-sm font-bold text-accent hover:underline">
-        <ArrowLeft className="h-4 w-4" /> All clients
+        <ArrowLeft className="h-4 w-4" /> All members
       </Link>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
         <Avatar name={clientLabel} size="lg" />

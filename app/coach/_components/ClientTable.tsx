@@ -245,7 +245,7 @@ export function ClientTable({
     setQuick('all');
     setPlanFilter('');
   }
-  const emptyText = filtersOn ? 'Nobody matches these filters.' : 'No clients here yet.';
+  const emptyText = filtersOn ? 'Nobody matches these filters.' : 'No members here yet.';
   const whose =
     scope === 'gym' && gymClients
       ? `member${activeClients.length === 1 ? '' : 's'} at ${gymName ?? 'the gym'}`
@@ -321,8 +321,8 @@ const scopeBtnCls = (active: boolean) =>
     return (
       <div className="rounded-[20px] border border-black/[.08] bg-card p-8 text-center dark:border-white/10">
         <Users className="mx-auto h-8 w-8 text-zinc-300 dark:text-zinc-600" />
-        <p className="mt-2 text-sm font-medium text-zinc-700 dark:text-zinc-300">No clients yet</p>
-        <p className="mt-1 text-sm text-zinc-500">Add your first client above to get started.</p>
+        <p className="mt-2 text-sm font-medium text-zinc-700 dark:text-zinc-300">No members yet</p>
+        <p className="mt-1 text-sm text-zinc-500">Add your first member above to get started.</p>
         {managingGroups && <GroupsManager groups={groups} clients={clients} onClose={() => setManagingGroups(false)} />}
       </div>
     );
@@ -354,7 +354,7 @@ const scopeBtnCls = (active: boolean) =>
       {scope === 'gym' && activeClients.length === 0 ? (
         <div className="rounded-[20px] border border-black/[.08] bg-card p-8 text-center dark:border-white/10">
           <Users className="mx-auto h-8 w-8 text-zinc-300 dark:text-zinc-600" />
-          <p className="mt-2 text-sm font-medium text-zinc-700 dark:text-zinc-300">No clients at {gymName ?? 'this gym'} yet</p>
+          <p className="mt-2 text-sm font-medium text-zinc-700 dark:text-zinc-300">No members at {gymName ?? 'this gym'} yet</p>
         </div>
       ) : (
       <>

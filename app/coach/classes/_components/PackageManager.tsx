@@ -317,7 +317,7 @@ export function PackageManager({
     }
     const ok = await confirm({
       title: `Delete “${packageName}”?`,
-      body: 'Clients currently on this package keep their credits, but lose their weekly top-up.',
+      body: 'Members currently on this package keep their credits, but lose their weekly top-up.',
       destructive: true,
     });
     if (!ok) return;
@@ -344,7 +344,7 @@ export function PackageManager({
         <EmptyState
           icon={Ticket}
           title="No membership packages yet"
-          hint="Packages set how many class credits a client is topped up with each week."
+          hint="Packages set how many class credits a member is topped up with each week."
         />
       ) : (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">

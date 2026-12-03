@@ -602,7 +602,7 @@ export function FormsPane({
     const template = initialTemplates.find((t) => t.id === id);
     const ok = await confirm({
       title: `Delete "${template?.name ?? 'this template'}"?`,
-      body: 'Every assignment of this form and the answers clients already submitted are deleted too. This cannot be undone.',
+      body: 'Every assignment of this form and the answers members already submitted are deleted too. This cannot be undone.',
       destructive: true,
     });
     if (!ok) return;

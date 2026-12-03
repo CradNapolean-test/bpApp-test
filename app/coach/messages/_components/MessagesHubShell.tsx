@@ -189,7 +189,7 @@ export function MessagesHubShell({
                   <EmptyState
                     icon={MessageSquare}
                     title="No conversations yet"
-                    hint="Once you have clients, their threads will show up here."
+                    hint="Once you have members, their threads will show up here."
                   />
                 )
               ) : loadError ? (
@@ -207,7 +207,7 @@ export function MessagesHubShell({
                   clientId={selected}
                   initialMessages={messages}
                   currentUserId={currentUserId}
-                  otherPartyName={selectedClient?.client_name ?? 'Client'}
+                  otherPartyName={selectedClient?.client_name ?? 'Member'}
                   fill={threadHeight != null}
                   // The same key as the chat on the member's page, so a half-written reply follows the coach between the two.
                   draftKey={`coach-${selected}`}

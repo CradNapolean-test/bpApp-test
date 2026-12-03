@@ -179,7 +179,7 @@ export function RecipesTab({
           title="No recipes yet"
           hint={
             readOnly
-              ? 'Your client hasn’t saved any recipes yet.'
+              ? 'This member hasn’t saved any recipes yet.'
               : 'Build a recipe once, then log or plan the whole thing in a couple of taps.'
           }
         />

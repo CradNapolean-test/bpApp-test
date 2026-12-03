@@ -14,7 +14,7 @@ import { DeleteMemberCard } from './DeleteMemberCard';
 // (migration 0178; until then Details shows them with "Add to goal").
 const SECTIONS: { kind: ClientJournalEntryRow['kind']; label: string; addLabel: string; placeholder: string }[] = [
   { kind: 'injury', label: 'Injuries & Limitations', addLabel: '+ Add Injury', placeholder: 'e.g. Lower back, avoid loaded spinal flexion' },
-  { kind: 'note', label: 'Client Notes', addLabel: '+ Add Note', placeholder: 'Freeform note -- never shown to the client' },
+  { kind: 'note', label: 'Member notes', addLabel: '+ Add Note', placeholder: 'Freeform note: never shown to the member' },
 ];
 
 function JournalSection({
@@ -174,7 +174,7 @@ function AdminDetailsSection({
           referralSource: referralSource || null,
           adminNotes: adminNotes || null,
         }),
-      { success: 'Client details saved' }
+      { success: 'Admin details saved' }
     );
   }
 
@@ -182,7 +182,7 @@ function AdminDetailsSection({
 
   return (
     <form onSubmit={handleSave} className="rounded-[20px] border border-black/[.08] bg-card p-4 dark:border-white/10">
-      <h3 className="text-sm font-semibold text-black dark:text-zinc-50">Client details</h3>
+      <h3 className="text-sm font-semibold text-black dark:text-zinc-50">Admin details</h3>
       <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="space-y-1">
           <label className="block text-xs font-medium text-zinc-500">Join date</label>
@@ -210,7 +210,7 @@ function AdminDetailsSection({
             value={adminNotes}
             onChange={(e) => setAdminNotes(e.target.value)}
             rows={2}
-            placeholder="Business/admin notes -- never shown to the client"
+            placeholder="Business and admin notes: never shown to the member"
             maxLength={5000}
             disabled={readOnly || !notesLoaded}
             className="w-full rounded-xl border border-black/10 bg-transparent px-3.5 py-2 text-sm dark:border-white/10 disabled:opacity-60"

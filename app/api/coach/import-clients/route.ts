@@ -29,7 +29,7 @@ export async function POST(request: Request) {
     .single();
 
   if (callerProfile?.role !== 'coach') {
-    return NextResponse.json({ error: 'Only coaches can add clients' }, { status: 403 });
+    return NextResponse.json({ error: 'Only coaches can add members' }, { status: 403 });
   }
 
   const body = await request.json().catch(() => null);

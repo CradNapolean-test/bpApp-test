@@ -177,7 +177,7 @@ describe('on the template', () => {
   });
 
   it('deleting the template: the confirm says the gym programme stops reaching new members and its scheduled starts are cancelled', () => {
-    const plain = 'This removes every week, day and exercise in the template. Clients who already started this programme keep their own copy.';
+    const plain = 'This removes every week, day and exercise in the template. Members who already started this programme keep their own copy.';
     expect(deleteTemplateConfirmation('Weeks 9-11', undefined, [])).toEqual({ title: 'Delete “Weeks 9-11”?', body: plain });
     // an older gym programme ended when this one was given out (migration 0172), so nothing older takes over
     expect(deleteTemplateConfirmation('Weeks 9-11', gp(), []).body).toBe(

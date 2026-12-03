@@ -68,7 +68,7 @@ export async function upsertClientProfile(clientId: string, fields: Partial<Prof
     return ok();
   }
 
-  if (user.id !== clientId) return fail(null, 'Could not save — this client has no profile yet.');
+  if (user.id !== clientId) return fail(null, 'Could not save — this member has no profile yet.');
 
   // First save by the member: seed checkin_reminder_days from their coach's own default (profiles.default_checkin_reminder_days, 0042) --
   // only now. Once a row exists the coach may have set it per client (updateCheckinReminderDays), and nothing here may touch it again.
@@ -196,7 +196,7 @@ export async function requestAccountDeletion(clientId: string): Promise<ActionRe
       await sendBroadcastEmail(
         [{ email: coachEmail }],
         'Account deletion request',
-        messageToHtml('A client has requested their account be deleted. Check your Clients list for details.')
+        messageToHtml('A member has asked for their account to be deleted. Check your Members list for details.')
       );
     }
   } catch {
@@ -235,7 +235,7 @@ export async function updateClientAdminDetails(
     p_referral_source: fields.referralSource,
     p_admin_notes: fields.adminNotes,
   });
-  return error ? fail(error, 'Could not save the client details') : ok();
+  return error ? fail(error, 'Could not save the admin details') : ok();
 }
 
 // Coach-only, same reasoning as updateCheckinReminderDays -- client_profiles' RLS update

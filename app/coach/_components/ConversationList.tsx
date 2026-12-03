@@ -163,12 +163,12 @@ export function ConversationList({
           <EmptyState
             compact
             icon={MessageSquare}
-            title={overview.length === 0 ? 'No clients yet' : caughtUp ? 'All caught up' : 'No matches'}
+            title={overview.length === 0 ? 'No members yet' : caughtUp ? 'All caught up' : 'No matches'}
             hint={
               overview.length === 0 || caughtUp
                 ? undefined
                 : mode === 'active'
-                  ? 'No conversations yet — switch to "All" to message a client for the first time.'
+                  ? 'No conversations yet — switch to "All" to message a member for the first time.'
                   : undefined
             }
           />

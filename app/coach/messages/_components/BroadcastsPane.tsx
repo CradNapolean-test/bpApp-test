@@ -231,7 +231,7 @@ export function BroadcastsPane({
         success: isRepeat
           ? `Repeating every ${weekday}`
           : timing === 'now'
-            ? `Sent to ${audienceCount} ${filter ? 'member' : 'client'}${audienceCount === 1 ? '' : 's'}`
+            ? `Sent to ${audienceCount} member${audienceCount === 1 ? '' : 's'}`
             : 'Scheduled',
         onDone: () => {
           setMessage('');
@@ -272,7 +272,7 @@ export function BroadcastsPane({
             ref={textRef}
             value={message}
             onChange={(e) => setMessage(e.target.value)}
-            placeholder="Write a message to send to your clients, a group or the whole gym…"
+            placeholder="Write a message to send to your members, a group or the whole gym…"
             rows={5}
             className={`${field} resize-none`}
           />
@@ -298,7 +298,7 @@ export function BroadcastsPane({
               value={target}
               onChange={setTarget}
               options={[
-                { value: 'my_clients', label: 'My clients' },
+                { value: 'my_clients', label: 'My members' },
                 { value: 'gym', label: 'Whole gym' },
                 { value: 'group', label: 'A group', disabled: groups.length === 0 },
               ]}
@@ -345,7 +345,7 @@ export function BroadcastsPane({
             <p className="text-xs text-zinc-500">
               To send to a group of members, make one first on the{' '}
               <Link href="/coach/clients" className="font-semibold text-accent underline underline-offset-2">
-                Clients page
+                Members page
               </Link>
               , under Manage groups in its ⋯ menu.
             </p>
