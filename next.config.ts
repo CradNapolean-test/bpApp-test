@@ -2,9 +2,10 @@ import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs";
 import { securityHeaders } from "./lib/securityHeaders";
 
-// The Content-Security-Policy is sent in REPORT-ONLY mode (it logs what it would block, to Sentry, and blocks nothing). After about a week
-// with no real violations, set this to true: the same policy is then enforced. Framing protection is already enforced either way (M11).
-const CSP_ENFORCE = false;
+// The Content-Security-Policy is enforced (SE16): the browser blocks anything the policy in lib/securityHeaders.ts doesn't list, and still
+// reports it to Sentry. Set this back to false to send the same policy as report-only (it then logs and blocks nothing). Framing
+// protection is enforced either way (M11).
+const CSP_ENFORCE = true;
 
 // A file that never changes for a given name can be kept by the phone for a day and refreshed quietly in the background for a week, instead
 // of being re-checked on every launch (R44). The names are not versioned, so it is not "immutable".
@@ -25,7 +26,16 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [
-      { source: '/:path*', headers: securityHeaders({ imageHosts: process.env.NEXT_PUBLIC_IMAGE_HOSTS, enforceCsp: CSP_ENFORCE }) },
+      {
+        source: '/:path*',
+        headers: securityHeaders({
+          imageHosts: process.env.NEXT_PUBLIC_IMAGE_HOSTS,
+          supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
+          enforceCsp: CSP_ENFORCE,
+          // The dev server needs 'unsafe-eval' (React's error stacks); a production build never gets it.
+          dev: process.env.NODE_ENV === 'development',
+        }),
+      },
       { source: '/icons/:path*', headers: [{ key: 'Cache-Control', value: KEEP_A_DAY }] },
       { source: '/splash/:path*', headers: [{ key: 'Cache-Control', value: KEEP_A_DAY }] },
       { source: '/logo-badge.png', headers: [{ key: 'Cache-Control', value: KEEP_A_DAY }] },

@@ -68,6 +68,46 @@ describe('buildCsp', () => {
     expect(withHosts).toContain('https://images.example.org');
     expect(withHosts).not.toContain('http://');
   });
+
+  // SE16: what enforcing the policy would otherwise have blocked.
+  const directive = (policy: string, name: string) => policy.split('; ').find((d) => d.startsWith(`${name} `)) ?? '';
+
+  it('lets the barcode scanner work: the product lookup, and the decoder it downloads and compiles', () => {
+    expect(directive(csp, 'connect-src')).toContain('https://world.openfoodfacts.org');
+    expect(directive(csp, 'connect-src')).toContain('https://fastly.jsdelivr.net');
+    expect(directive(csp, 'script-src')).toContain("'wasm-unsafe-eval'");
+  });
+
+  it("allows eval() only on the dev server, never in a production build", () => {
+    expect(directive(csp, 'script-src')).not.toContain("'unsafe-eval'");
+    expect(directive(buildCsp({ dev: true }), 'script-src')).toContain("'unsafe-eval'");
+  });
+
+  it('allows a listed picture host\'s subdomains too, as the workout screen shows them', () => {
+    const img = directive(buildCsp({ imageHosts: 'cdn.example.org' }), 'img-src');
+    expect(img).toContain('https://cdn.example.org');
+    expect(img).toContain('https://*.cdn.example.org');
+  });
+
+  it("adds the project's own address when it is a custom domain, and nothing extra for a supabase.co one", () => {
+    const custom = buildCsp({ supabaseUrl: 'https://db.example.com' });
+    expect(directive(custom, 'connect-src')).toContain('https://db.example.com');
+    expect(directive(custom, 'connect-src')).toContain('wss://db.example.com');
+    expect(directive(custom, 'img-src')).toContain('https://db.example.com');
+    expect(directive(custom, 'media-src')).toContain('https://db.example.com');
+    expect(buildCsp({ supabaseUrl: 'https://abc123.supabase.co' })).toBe(csp);
+    expect(buildCsp({ supabaseUrl: 'not a url' })).toBe(csp);
+    // A self-hosted project or the local CLI keeps its scheme and port.
+    const local = buildCsp({ supabaseUrl: 'http://127.0.0.1:54321' });
+    expect(directive(local, 'connect-src')).toContain('http://127.0.0.1:54321');
+    expect(directive(local, 'connect-src')).toContain('ws://127.0.0.1:54321');
+    expect(directive(buildCsp({ supabaseUrl: 'https://db.example.com:8000' }), 'img-src')).toContain('https://db.example.com:8000');
+  });
+
+  it('is sent enforced, with the same reporting, from next.config.ts', () => {
+    const enforced = value(securityHeaders({ enforceCsp: true }), 'Content-Security-Policy') ?? '';
+    expect(enforced).toBe(csp);
+  });
 });
 
 describe('summariseCspReport', () => {
