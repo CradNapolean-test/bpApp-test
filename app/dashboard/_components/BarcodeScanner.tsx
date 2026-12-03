@@ -5,7 +5,7 @@ import { Flashlight, FlashlightOff, Keyboard, X } from 'lucide-react';
 import { useZxing } from 'react-zxing';
 import type { BarcodeFormat } from 'barcode-detector/ponyfill';
 import { useBackHandler } from '@/app/_components/useBackHandler';
-import { BARCODE_WASM_URL } from '@/lib/barcodeWasm';
+import { BARCODE_WASM_URL, prepareBarcodeDecoder } from '@/lib/barcodeWasm';
 
 // Only the product barcodes on food (EAN/UPC). Without this the scanner also reads the other codes
 // printed on a pack -- a store's internal label, a batch code -- and returns text that is not a
@@ -25,6 +25,9 @@ export function BarcodeScanner({
   const [manualEntry, setManualEntry] = useState(false);
   const [manualValue, setManualValue] = useState('');
 
+  // Before useZxing, so the decoder it starts loading straight away comes from the app, never jsDelivr (lib/barcodeWasm.ts). Repeat calls reuse
+  // the first load.
+  prepareBarcodeDecoder();
   const { ref, torch } = useZxing({
     paused,
     formats: PRODUCT_FORMATS,
