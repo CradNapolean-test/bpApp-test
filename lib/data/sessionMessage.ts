@@ -35,7 +35,7 @@ export async function messageEveryoneBooked(
   }
   const rows = (Array.isArray(data) ? data : []) as { member_id: string; message_id: string; sent_at: string }[];
   after(() =>
-    Promise.allSettled(rows.map((r) => notifyAfterMessage({ senderId: user.id, clientId: r.member_id, preview: body, createdAt: r.sent_at })))
+    Promise.allSettled(rows.map((r) => notifyAfterMessage({ senderId: user.id, clientId: r.member_id, createdAt: r.sent_at })))
   );
   return { ok: true, sent: rows.length };
 }

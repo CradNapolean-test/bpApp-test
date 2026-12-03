@@ -81,22 +81,18 @@ describe('a member writes', () => {
 });
 
 describe('notifyAfterMessage decides who is told by who wrote', () => {
-  it('a coach\'s message goes to the member', async () => {
-    await notifyAfterMessage({ senderId: 'coach-1', clientId: 'client-1', preview: 'Well done today' });
+  it('a coach\'s message goes to the member, saying who it is from but not what it says (browser and phone alike)', async () => {
+    await notifyAfterMessage({ senderId: 'coach-1', clientId: 'client-1' });
     expect(sendPushToClient).toHaveBeenCalledTimes(1);
-    expect(sendPushToClient.mock.calls[0][1]).toMatchObject({ title: 'New message from your coach', body: 'Well done today' });
+    const payload = sendPushToClient.mock.calls[0][1] as { title: string; body: string; phoneBody?: string };
+    expect(payload).toMatchObject({ title: 'New message from your coach', body: 'Open the app to read it.' });
+    expect(payload.phoneBody ?? payload.body).toBe('Open the app to read it.');
     expect(sendPushToCoach).not.toHaveBeenCalled();
   });
 
   it('a member\'s message goes to the coach', async () => {
-    await notifyAfterMessage({ senderId: 'client-1', clientId: 'client-1', preview: 'private text', createdAt: NOON.toISOString() });
+    await notifyAfterMessage({ senderId: 'client-1', clientId: 'client-1', createdAt: NOON.toISOString() });
     expect(sendPushToCoach).toHaveBeenCalledTimes(1);
-    expect(JSON.stringify(sendPushToCoach.mock.calls[0])).not.toContain('private text');
     expect(sendPushToClient).not.toHaveBeenCalled();
-  });
-
-  it('shortens a long message preview for the member', async () => {
-    await notifyAfterMessage({ senderId: 'coach-1', clientId: 'client-1', preview: 'x'.repeat(300) });
-    expect((sendPushToClient.mock.calls[0][1] as { body: string }).body).toHaveLength(120);
   });
 });

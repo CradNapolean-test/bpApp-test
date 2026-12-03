@@ -30,7 +30,7 @@ export async function notifyPhotoSent(clientId: string): Promise<void> {
     .gt('created_at', since)
     .limit(1);
   if (!data?.length) return;
-  after(() => notifyAfterMessage({ senderId: user.id, clientId, preview: '📷 Sent you a photo', createdAt: data[0].created_at as string }));
+  after(() => notifyAfterMessage({ senderId: user.id, clientId, createdAt: data[0].created_at as string }));
 }
 
 // A message as the screen holds it. The links to photos and voice notes are not made here: signing every attachment of a thread cost
@@ -142,7 +142,7 @@ export async function sendMessage(clientId: string, text: string): Promise<ChatM
     .single();
   if (error) raise(error);
   const saved = data as ChatMessageRow;
-  after(() => notifyAfterMessage({ senderId: user.id, clientId, preview: text, createdAt: saved.created_at }));
+  after(() => notifyAfterMessage({ senderId: user.id, clientId, createdAt: saved.created_at }));
   return toMessage(saved);
 }
 
@@ -164,7 +164,7 @@ export async function notifyVoiceSent(clientId: string): Promise<void> {
     .gt('created_at', since)
     .limit(1);
   if (!data?.length) return;
-  after(() => notifyAfterMessage({ senderId: user.id, clientId, preview: '🎤 Sent you a voice note', createdAt: data[0].created_at as string }));
+  after(() => notifyAfterMessage({ senderId: user.id, clientId, createdAt: data[0].created_at as string }));
 }
 
 export async function getCoachChatOverview(): Promise<ChatOverviewRow[]> {

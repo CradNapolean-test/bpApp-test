@@ -6,14 +6,14 @@ import { DEFAULT_TIMEZONE } from '@/lib/utils/dates';
 // Push after a chat message is stored (R40, R41). Server-only; lib/data/chat.ts runs it after the response has gone, so a slow push service
 // never slows the sender down, and nothing here may throw into the caller.
 
-// The coach wrote: ping the member's phone (when they have push on). The member sees the start of the message.
-export async function pushMemberOfCoachMessage(clientId: string, preview: string): Promise<void> {
+// The coach wrote: ping the member's browsers and phones (when they have push on). Neither shows what the coach wrote, only who it is from:
+// a notification can be read on a locked screen or a shared computer, so the member reads the message in the app (as the phone has since
+// Build 10).
+export async function pushMemberOfCoachMessage(clientId: string): Promise<void> {
   await pushQuietly('chat: coach to member', () =>
     sendPushToClient(clientId, {
       title: 'New message from your coach',
-      body: preview.length > 120 ? `${preview.slice(0, 117)}...` : preview,
-      // The phone shows who it is from, not what it says (lib/push.ts, phoneBody).
-      phoneBody: 'Open the app to read it.',
+      body: 'Open the app to read it.',
       url: '/dashboard?open=messages',
       tag: `chat-${clientId}`,
     })
@@ -57,8 +57,8 @@ export async function pushCoachOfMemberMessage(clientId: string, createdAt: stri
   }
 }
 
-// One entry point for chat.ts: who wrote decides who is told.
-export async function notifyAfterMessage(input: { senderId: string; clientId: string; preview: string; createdAt?: string }): Promise<void> {
+// One entry point for chat.ts: who wrote decides who is told. What was written is never passed: no notification carries it.
+export async function notifyAfterMessage(input: { senderId: string; clientId: string; createdAt?: string }): Promise<void> {
   if (input.senderId === input.clientId) return pushCoachOfMemberMessage(input.clientId, input.createdAt);
-  return pushMemberOfCoachMessage(input.clientId, input.preview);
+  return pushMemberOfCoachMessage(input.clientId);
 }
