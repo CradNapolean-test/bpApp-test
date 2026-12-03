@@ -155,7 +155,7 @@ export default function Coach() {
                 ) : undefined
               }
             />
-            {areas.workouts ? <TrainingCard title={training.title} subtitle={training.subtitle} week={training.week} onPress={openTraining} /> : <TrainingCard title="Activity" subtitle="Swap your steps for another activity" onPress={() => router.navigate('/activity')} />}
+            {areas.workouts ? <TrainingCard title={training.title} subtitle={training.subtitle} week={training.week} onPress={openTraining} /> : <TrainingCard title="Step swaps" subtitle="Swap your steps for another activity" onPress={() => router.navigate('/activity')} />}
             {areas.workouts && lastWeekNotice ? <AppText style={{ fontSize: 12, fontWeight: '600', color: t.accentStrong, paddingHorizontal: 4 }}>{lastWeekNotice}</AppText> : null}
           </View>
         ) : null}

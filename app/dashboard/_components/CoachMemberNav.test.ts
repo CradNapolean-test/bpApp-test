@@ -67,4 +67,10 @@ describe('one name for each screen (CL14)', () => {
     expect(screenName('Overview')).toBe('Summary');
     expect(SCREEN_TITLE.Setup).toBe(screenName('Setup'));
   });
+
+  it('the step calculator is Step swaps for members and coaches alike (owner, 3 Dec)', () => {
+    expect(screenName('Activity')).toBe('Step swaps');
+    const training = coachGroups(new Set(), 'full_tracking').find((g) => g.key === 'training')!;
+    expect(training.tabs.map((t) => t.label)).toEqual(['Workout', 'Step swaps']);
+  });
 });

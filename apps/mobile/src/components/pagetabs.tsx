@@ -5,7 +5,7 @@ import { useScreenAccess } from '@/lib/screens';
 import { useClientProfile } from '@/lib/today';
 
 // The web groups some pages under one title with a row of pills (Nutrition: Food Tracking / Meal Planner / Recipes, Training:
-// Workout / Activity, Check-in: Daily check-in / Forms). Each page here is its own screen; these rows sit at the top of each and
+// Workout / Step swaps, Check-in: Daily check-in / Forms). Each page here is its own screen; these rows sit at the top of each and
 // switch between them. A pill is left out when this member's plan or coach has that page switched off, and the row is left out
 // when fewer than two pills remain (as on the web).
 type Page<T extends string> = { value: T; label: string; href: Href; show: boolean };
@@ -50,7 +50,7 @@ export function TrainingTabs({ current }: { current: 'workouts' | 'activity' }) 
       current={current}
       pages={[
         { value: 'workouts', label: 'Workout', href: '/workouts', show: areas.workouts },
-        { value: 'activity', label: 'Activity', href: '/activity', show: areas.activity },
+        { value: 'activity', label: 'Step swaps', href: '/activity', show: areas.activity },
       ]}
     />
   );

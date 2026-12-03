@@ -70,6 +70,9 @@ export const SCREEN_NAME: Partial<Record<Screen, string>> = {
   Credits: 'Credits & membership',
   Info: 'Notes',
   Education: 'Learn',
+  // The "Can't get your steps in?" calculator: other activities that make up for steps not walked. "Activity" read like a log of
+  // what the member did (TR13), so members and coaches both call it Step swaps.
+  Activity: 'Step swaps',
   'Weekly Log': 'Daily check-in',
   // The member's progress summary. "Overview" is the coach's page about a member, so this one is "Summary".
   Overview: 'Summary',

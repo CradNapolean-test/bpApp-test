@@ -14,7 +14,7 @@ import type { Category, NutritionTrackingMode, Screen } from './categories';
 //   Check-in   Daily check-in, Forms
 //   Progress   Summary (with Insights), Metrics (with Body scans), Photos, Strength (with Big Dog): four tabs that fit a phone (CL11)
 //   Profile    Personal details, Credits & membership, Notes, Learn
-// Each page goes by its one name (screenName, CL14), the same as the member sees; Step swaps is the coach's only other word.
+// Each page goes by its one name (screenName, CL14), the same as the member sees.
 // The member's own app keeps its own categories; this only reshapes what the coach sees. Tabs point at
 // the existing (category, screen) pairs, so everything that navigates by those keeps working.
 
@@ -60,18 +60,12 @@ export interface CoachGroup {
   alsoCategories?: Category[];
 }
 
-const SCREEN_LABEL: Partial<Record<Screen, string>> = {
-  // The "Can't get your steps in?" calculator: other activities that make up for steps not walked. "Activity" read like a log of what
-  // the member did (TR13).
-  Activity: 'Step swaps',
-};
-
 export function coachGroups(disabled: Set<Screen>, nutritionMode: NutritionTrackingMode): CoachGroup[] {
   const tabsFor = (category: Category, labels?: Partial<Record<Screen, string>>): CoachTab[] =>
     screensForCategory(category, true, disabled, nutritionMode).map((screen) => ({
       category,
       screen,
-      label: labels?.[screen] ?? SCREEN_LABEL[screen] ?? screenName(screen),
+      label: labels?.[screen] ?? screenName(screen),
     }));
 
   return [

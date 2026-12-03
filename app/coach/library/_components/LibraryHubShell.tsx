@@ -128,7 +128,7 @@ export function LibraryHubShell({
               sub: noVideo > 0 ? `${noVideo} without a video` : 'All have a video',
               warn: noVideo > 0,
             },
-            { tab: 'Education', label: 'Education', value: summary.courses, sub: summary.courses === 1 ? 'course' : 'courses' },
+            { tab: 'Education', label: 'Learn', value: summary.courses, sub: summary.courses === 1 ? 'course' : 'courses' },
             { tab: 'Forms', label: 'Forms', value: summary.forms, sub: summary.forms === 1 ? 'form' : 'forms' },
             { tab: 'Foods', label: 'Foods', sub: 'The food list members log from' },
           ]}
