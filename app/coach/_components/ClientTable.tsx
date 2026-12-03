@@ -871,7 +871,7 @@ const scopeBtnCls = (active: boolean) =>
                 'text-red-600 dark:text-red-400',
                 `Gone quiet: ${QUIET_DAYS} days or more without logging. The Gone quiet filter and the dashboard's "Members to check in on" use the same ${QUIET_DAYS} days.`,
               ],
-              ['Not monitored', 'text-zinc-400', 'Check-in reminders are switched off for them (Credits & plan), so they are never counted as gone quiet.'],
+              ['Not monitored', 'text-zinc-400', 'Check-in reminders are switched off for them (Credits & membership), so they are never counted as gone quiet.'],
               ['Not set up', 'text-zinc-400', 'They have not finished setting up the app, so there is no logging to follow yet.'],
               ['On hold', 'text-sky-600 dark:text-sky-400', 'Membership on hold (holiday, injury). Left out of Gone quiet and the red flag lists.'],
             ].map(([label, cls, text]) => (

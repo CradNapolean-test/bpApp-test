@@ -12,7 +12,7 @@ import { validatePlan } from '@/lib/planForm';
 import { EmptyState } from '@/app/_components/EmptyState';
 import { createPackage, deletePackage, updatePackage } from '@/lib/data/memberships';
 import { useActiveGymId } from '@/app/coach/_components/CoachGymsContext';
-import { DISABLEABLE_SCREENS } from '@/app/dashboard/_components/categories';
+import { DISABLEABLE_SCREENS, screenName } from '@/app/dashboard/_components/categories';
 import type { MembershipPackageRow } from '@/lib/data/types';
 import { inputCls } from '@/app/_components/ui';
 
@@ -312,7 +312,7 @@ export function PackageManager({
     const pkg = initialPackages.find((x) => x.id === id);
     const n = pkg ? countOf(pkg) : null;
     if (n != null && n > 0) {
-      toast.error(`${n} member${n === 1 ? ' is' : 's are'} still on “${packageName}”. Move them to another plan first (their Profile, Credits & plan, Change plan).`);
+      toast.error(`${n} member${n === 1 ? ' is' : 's are'} still on “${packageName}”. Move them to another plan first (their Profile, Credits & membership, Change plan).`);
       return;
     }
     const ok = await confirm({
@@ -380,7 +380,7 @@ export function PackageManager({
                 </p>
                 <p className="mt-auto pt-3 text-[13px] text-zinc-500 dark:text-zinc-400">
                   {p.included_screens
-                    ? `Not included: ${DISABLEABLE_SCREENS.filter((s) => !p.included_screens!.includes(s)).join(', ') || 'nothing'}`
+                    ? `Not included: ${DISABLEABLE_SCREENS.filter((s) => !p.included_screens!.includes(s)).map(screenName).join(', ') || 'nothing'}`
                     : 'Full app access'}
                   {countOf(p) != null && (
                     <>

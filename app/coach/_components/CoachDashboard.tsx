@@ -440,7 +440,7 @@ export function CoachDashboard({ data: loaded, activity }: { data: CoachDashboar
       icon: Check,
       // Waiting for the coach, so the waiting colour, as the other lists of work are; green read as "all done" (DB7).
       tone: 'amber',
-      title: 'Weekly check-ins to review',
+      title: 'Check-ins to review',
       summary:
         full.length > 0
           ? `${plural(full.length, 'week', 'weeks')} to read${thin.length > 0 ? ` · ${thin.length} with only 1 or 2 days logged` : ''}`

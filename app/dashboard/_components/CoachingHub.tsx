@@ -390,7 +390,7 @@ export function CoachingHub({
             badge={tier === 'none' ? undefined : <Badge>{TIER_TITLE[tier].replace(' Big Dog', '')}</Badge>}
             onClick={() => onNavigate('Account Settings', 'Big Dog')}
           />
-          {show('Learn') && <HubTile icon={BookOpen} title="Resources" subtitle="Video library" onClick={() => onNavigate('Learn', 'Education')} />}
+          {show('Learn') && <HubTile icon={BookOpen} title="Learn" subtitle="Video library" onClick={() => onNavigate('Learn', 'Education')} />}
           {show('Accountability') && (
             <HubTile
               icon={ClipboardList}

@@ -190,7 +190,7 @@ export default function Coach() {
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
             {areas.progress ? <HubTile icon="chartLine" title="Progress and results" subtitle="Weight, lifts, photos, scans" onPress={() => router.navigate('/progress')} /> : null}
             <HubTile icon="trophy" title="Big Dog standards" subtitle="Peak week scores" badge={tier === 'none' ? undefined : <Chip tone="accent">{TIER_TITLE[tier].replace(' Big Dog', '')}</Chip>} onPress={() => router.navigate('/bigdog')} />
-            {areas.education ? <HubTile icon="bookOpen" title="Resources" subtitle="Video library" onPress={() => router.navigate('/learn')} /> : null}
+            {areas.education ? <HubTile icon="bookOpen" title="Learn" subtitle="Video library" onPress={() => router.navigate('/learn')} /> : null}
             {areas.forms ? <HubTile icon="clipboardList" title="Forms" subtitle="From your coach" badge={pendingForms > 0 ? <Chip>{pendingForms} to do</Chip> : undefined} onPress={() => router.navigate('/forms')} /> : null}
           </View>
         </View>

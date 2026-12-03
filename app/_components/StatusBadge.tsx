@@ -4,19 +4,19 @@ import type { ClientHealthBucket } from '@/lib/data/coach';
 // that used to be duplicated across ProgramHealth.tsx, ClientTable.tsx and ClientSidebar.tsx.
 const META: Record<ClientHealthBucket, { label: string; bg: string; text: string; dot: string }> = {
   red: {
-    label: 'Action required',
+    label: 'Logging: red',
     bg: 'bg-red-100 dark:bg-red-950/40',
     text: 'text-red-700 dark:text-red-300',
     dot: 'bg-red-500',
   },
   amber: {
-    label: 'Keep watch',
+    label: 'Logging: amber',
     bg: 'bg-amber-100 dark:bg-amber-950/40',
     text: 'text-amber-700 dark:text-amber-300',
     dot: 'bg-amber-500',
   },
   green: {
-    label: 'Running okay',
+    label: 'Logging: green',
     bg: 'bg-emerald-100 dark:bg-emerald-950/40',
     text: 'text-emerald-700 dark:text-emerald-300',
     dot: 'bg-emerald-500',

@@ -28,7 +28,7 @@ export default function Progress() {
 
   // Only the parts the coach (or the membership tier) leaves on; the first of them opens by default.
   const options: { value: Tab; label: string }[] = [
-    ...(areas.overview ? [{ value: 'overview' as const, label: 'Overview' }, { value: 'charts' as const, label: 'Metrics' }] : []),
+    ...(areas.overview ? [{ value: 'overview' as const, label: 'Summary' }, { value: 'charts' as const, label: 'Metrics' }] : []),
     ...(areas.strength ? [{ value: 'strength' as const, label: 'Strength' }] : []),
     ...(areas.photos ? [{ value: 'photos' as const, label: 'Photos' }, { value: 'measurements' as const, label: 'Measurements' }] : []),
     ...(areas.scans ? [{ value: 'scans' as const, label: 'Body scans' }] : []),

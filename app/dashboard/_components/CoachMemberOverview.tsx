@@ -750,10 +750,10 @@ export function CoachMemberOverview({
         <SectionLabel>Manage</SectionLabel>
         <ListGroup>
           {/* The targets are at the top of Nutrition now (CL8). */}
-          <ListRow icon={UserCog} title="Details & goal" subtitle="Contact details, goal, their screens and check-in measures" onClick={() => onNavigate('Account Settings', 'Setup')} />
-          <ListRow icon={Wallet} title="Credits & plan" subtitle="Membership, credits and check-in reminders" onClick={() => onNavigate('Account Settings', 'Credits')} />
+          <ListRow icon={UserCog} title="Personal details" subtitle="Contact details, goal, their screens and check-in measures" onClick={() => onNavigate('Account Settings', 'Setup')} />
+          <ListRow icon={Wallet} title="Credits & membership" subtitle="Membership, credits and check-in reminders" onClick={() => onNavigate('Account Settings', 'Credits')} />
           <ListRow icon={NotebookPen} title="Notes" subtitle="Your private notes on this member" onClick={() => onNavigate('Account Settings', 'Info')} />
-          <ListRow icon={GraduationCap} title="Courses" subtitle="Resources assigned to them" onClick={() => onNavigate('Learn')} />
+          <ListRow icon={GraduationCap} title="Learn" subtitle="Courses assigned to them" onClick={() => onNavigate('Learn')} />
         </ListGroup>
       </div>
 

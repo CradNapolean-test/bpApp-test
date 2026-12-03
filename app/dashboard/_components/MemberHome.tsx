@@ -407,7 +407,7 @@ function ExploreTile({ icon: Icon, label, onClick }: { icon: LucideIcon; label: 
 export function ExploreTiles({ onNavigate, showReferral = true }: { onNavigate: (category: Category, screen?: Screen) => void; showReferral?: boolean }) {
   return (
     <nav aria-label="Explore" className="grid grid-cols-3 gap-2.5 sm:grid-cols-6">
-      <ExploreTile icon={PlayCircle} label="Resources" onClick={() => onNavigate('Learn', 'Education')} />
+      <ExploreTile icon={PlayCircle} label="Learn" onClick={() => onNavigate('Learn', 'Education')} />
       <ExploreTile icon={Trophy} label="Events" onClick={() => onNavigate('Community', 'Events')} />
       <ExploreTile icon={Gift} label="Rewards" onClick={() => onNavigate('Community', 'Rewards')} />
       {showReferral && <ExploreTile icon={Users} label="Refer" onClick={() => onNavigate('Community', 'Refer a Friend')} />}

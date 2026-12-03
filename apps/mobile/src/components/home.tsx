@@ -270,7 +270,7 @@ export function YourProgress({ sessionsDone, club, memberMonths, nextReward }: {
 export function ExploreTiles({ education, referral = true }: { education: boolean; referral?: boolean }) {
   const router = useRouter();
   const tiles: { icon: IconName; title: string; subtitle: string; to: '/learn' | '/events' | '/rewards' | '/refer' | '/feedback' | '/faq' }[] = [
-    ...(education ? [{ icon: 'circlePlay' as const, title: 'Resources', subtitle: 'Video library', to: '/learn' as const }] : []),
+    ...(education ? [{ icon: 'circlePlay' as const, title: 'Learn', subtitle: 'Video library', to: '/learn' as const }] : []),
     { icon: 'trophy', title: 'Events', subtitle: 'Gym events', to: '/events' },
     { icon: 'gift', title: 'Rewards', subtitle: 'Gifts & clubs', to: '/rewards' },
     ...(referral ? [{ icon: 'users' as const, title: 'Refer a friend', subtitle: 'Share your link', to: '/refer' as const }] : []),

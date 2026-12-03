@@ -3,7 +3,7 @@
 import { useAction } from '@/app/_components/useAction';
 import { setMemberMetricEnabled, setMemberScreenEnabled } from '@/lib/data/clientScreenSettings';
 import { CHECKIN_METRICS, toDisabledMetricSet } from '@/lib/checkinMetrics';
-import { DISABLEABLE_SCREENS, toDisabledScreenSet, toEffectiveDisabledScreenSet } from './categories';
+import { DISABLEABLE_SCREENS, screenName, toDisabledScreenSet, toEffectiveDisabledScreenSet } from './categories';
 
 // Coach: switch individual screens off for one member. The member's plan sets the ceiling (a screen the
 // plan leaves out shows as "not in plan" and cannot be switched on here); this can only take away more.
@@ -39,7 +39,7 @@ export function MemberScreenToggles({
                 checked={!blocked && !off.has(screen)}
                 onChange={(e) => run(() => setMemberScreenEnabled(clientId, screen, e.target.checked))}
               />
-              {screen}
+              {screenName(screen)}
               {blocked && <span className="text-[10px] uppercase tracking-wide">not in plan</span>}
             </label>
           );

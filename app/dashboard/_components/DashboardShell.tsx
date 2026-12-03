@@ -57,7 +57,7 @@ import { PrivateChatNotice } from './PrivateChatNotice';
 import { AccountTab } from './AccountTab';
 import { NotesTab as CoachInfoTab } from '@/app/coach/_components/workspace/NotesTab';
 import type { Category, Screen } from './categories';
-import { BOTTOM_TAB_CATEGORIES, CLIENT_CATEGORY_TITLE, CLIENT_PILL_CATEGORIES, CLIENT_PILL_LABEL, CLIENT_TAB_CATEGORIES, COACH_HUB_CATEGORIES, SCREEN_TITLE, screensForCategory, toEffectiveDisabledScreenSet } from './categories';
+import { BOTTOM_TAB_CATEGORIES, CLIENT_CATEGORY_TITLE, CLIENT_PILL_CATEGORIES, CLIENT_TAB_CATEGORIES, COACH_HUB_CATEGORIES, SCREEN_TITLE, screenName, screensForCategory, toEffectiveDisabledScreenSet } from './categories';
 import { addDays, DEFAULT_TIMEZONE, formatClassTime, formatLongDate, todayIsoInTz, toIsoDate } from '@/lib/utils/dates';
 import { dayCaloriesOf, hasFoodLogged } from '@/lib/utils/dailyLog';
 import { NotificationsTab } from './NotificationsTab';
@@ -717,7 +717,7 @@ export function DashboardShell({
                     effectiveScreen === s ? 'bg-zinc-100 font-extrabold text-[#1d1d1b]' : 'bg-white/[.08] font-bold text-zinc-300 hover:bg-white/15'
                   }`}
                 >
-                  {CLIENT_PILL_LABEL[s] ?? s}
+                  {screenName(s)}
                 </button>
               ))}
             </div>
@@ -749,7 +749,7 @@ export function DashboardShell({
           {healthStatus && (
             <span
               className="mt-1.5 inline-flex items-center gap-2 text-sm text-zinc-600 dark:text-zinc-400"
-              title="How long since they last logged anything, against their check-in reminder setting (Credits & plan). Turns amber, then red, the longer they go quiet."
+              title="How long since they last logged anything, against their check-in reminder setting (Credits & membership). Turns amber, then red, the longer they go quiet."
             >
               <StatusBadge status={healthStatus.status} />
             </span>
@@ -770,7 +770,7 @@ export function DashboardShell({
           {isOwnClient && (
             <button
               type="button"
-              onClick={() => selectCoachTab({ category: 'Account Settings', screen: 'Credits', label: 'Credits & plan' })}
+              onClick={() => selectCoachTab({ category: 'Account Settings', screen: 'Credits', label: screenName('Credits') })}
               className="inline-flex h-11 items-center gap-2 rounded-xl border-[1.5px] border-black/20 px-4 text-sm font-bold text-black dark:border-white/25 dark:text-zinc-50"
             >
               Add credits
@@ -833,10 +833,10 @@ export function DashboardShell({
       // The one <h1> of the screen, for screen readers: the brand in the header is not a heading (SH4).
       pageTitle={
         isCoachView
-          ? `${clientLabel}: ${coachTabLabel ?? effectiveScreen}`
+          ? `${clientLabel}: ${coachTabLabel ?? screenName(effectiveScreen)}`
           : area === 'Classes'
             ? 'Book a session'
-            : effectiveScreen
+            : screenName(effectiveScreen)
       }
       isCoachView={isCoachView}
       topBar={topBar}

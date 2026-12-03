@@ -54,7 +54,7 @@ export default function Account() {
       <View>
         <SectionLabel>My account</SectionLabel>
         <ListGroup>
-          <ListRow icon="userCog" title="Personal details & goals" subtitle="Contact details, your goal and weights" onPress={() => router.navigate('/details')} />
+          <ListRow icon="userCog" title="Personal details" subtitle="Contact details, your goal and weights" onPress={() => router.navigate('/details')} />
           <ListRow icon="wallet" title="Credits & membership" subtitle="Balance, history and your plan" onPress={() => router.navigate('/credits')} />
           <ListRow icon="gift" title="Rewards & clubs" subtitle="Milestones and loyalty gifts" onPress={() => router.navigate('/rewards')} />
           <ListRow icon="lock" tone="neutral" title="Change password" onPress={() => setOpenRow(openRow === 'password' ? null : 'password')} />

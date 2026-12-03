@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { Apple, CheckSquare, Dumbbell, House, TrendingUp, UserCog } from 'lucide-react';
 import { handleTabListKeys } from '@/app/_components/tabKeys';
-import { screensForCategory } from './categories';
+import { screenName, screensForCategory } from './categories';
 import type { Category, NutritionTrackingMode, Screen } from './categories';
 
 // How a coach moves around one member's workspace: six sections, and inside a section a row of tabs.
@@ -12,8 +12,9 @@ import type { Category, NutritionTrackingMode, Screen } from './categories';
 //   Nutrition  Food tracking / meal planner / recipes (whichever the member's mode uses)
 //   Training   Workout, Step swaps
 //   Check-in   Daily check-in, Forms
-//   Progress   Summary (with Insights), Charts (with Body scans), Photos, Strength (with Big Dog): four tabs that fit a phone (CL11)
-//   Profile    Details, Credits & plan, Notes, Courses
+//   Progress   Summary (with Insights), Metrics (with Body scans), Photos, Strength (with Big Dog): four tabs that fit a phone (CL11)
+//   Profile    Personal details, Credits & membership, Notes, Learn
+// Each page goes by its one name (screenName, CL14), the same as the member sees; Step swaps is the coach's only other word.
 // The member's own app keeps its own categories; this only reshapes what the coach sees. Tabs point at
 // the existing (category, screen) pairs, so everything that navigates by those keeps working.
 
@@ -60,15 +61,9 @@ export interface CoachGroup {
 }
 
 const SCREEN_LABEL: Partial<Record<Screen, string>> = {
-  'Food Tracking': 'Food',
-  'Meal Planner': 'Meal plan',
-  'Photo Diary': 'Photo diary',
-  Workout: 'Workout',
   // The "Can't get your steps in?" calculator: other activities that make up for steps not walked. "Activity" read like a log of what
   // the member did (TR13).
   Activity: 'Step swaps',
-  'Weekly Log': 'Daily check-in',
-  Forms: 'Forms',
 };
 
 export function coachGroups(disabled: Set<Screen>, nutritionMode: NutritionTrackingMode): CoachGroup[] {
@@ -76,7 +71,7 @@ export function coachGroups(disabled: Set<Screen>, nutritionMode: NutritionTrack
     screensForCategory(category, true, disabled, nutritionMode).map((screen) => ({
       category,
       screen,
-      label: labels?.[screen] ?? SCREEN_LABEL[screen] ?? screen,
+      label: labels?.[screen] ?? SCREEN_LABEL[screen] ?? screenName(screen),
     }));
 
   return [
@@ -96,13 +91,13 @@ export function coachGroups(disabled: Set<Screen>, nutritionMode: NutritionTrack
       icon: TrendingUp,
       // Seven tabs became four (CL11): at 375 the last ones were off the screen.
       tabs: (() => {
-        const progress = tabsFor('Progress', { Overview: 'Summary', Metrics: 'Charts', Insights: 'Insights', 'Progress & Photos': 'Photos', 'Body Scans': 'Body scans', Strength: 'Strength' });
+        const progress = tabsFor('Progress');
         const pick = (...screens: Screen[]) => screens.flatMap((s) => progress.filter((t) => t.screen === s));
         return [
           ...tabOf(pick('Overview', 'Insights')),
           ...tabOf(pick('Metrics', 'Body Scans')),
           ...tabOf(pick('Progress & Photos')),
-          ...tabOf([...pick('Strength'), ...tabsFor('Achievements', { 'Big Dog': 'Big Dog' })]),
+          ...tabOf([...pick('Strength'), ...tabsFor('Achievements')]),
         ];
       })(),
     },
@@ -111,8 +106,8 @@ export function coachGroups(disabled: Set<Screen>, nutritionMode: NutritionTrack
       label: 'Profile',
       icon: UserCog,
       tabs: [
-        ...tabsFor('Account Settings', { Setup: 'Details', Credits: 'Credits & plan', Info: 'Notes' }),
-        ...tabsFor('Learn', { Education: 'Courses' }),
+        ...tabsFor('Account Settings'),
+        ...tabsFor('Learn'),
       ],
     },
   ].filter((g) => g.tabs.length > 0);
@@ -214,7 +209,7 @@ export function CoachMemberGroupTabs({ groups, active, onSelect }: { groups: Coa
   );
 }
 
-// Phone bottom bar: all six sections, Profile included (CL7). Details, Credits & plan and Notes used to be reachable only through the
+// Phone bottom bar: all six sections, Profile included (CL7). Personal details, Credits & membership and Notes used to be reachable only through the
 // Overview's Manage list, a long scroll down. Six fit at 320px wide: each button is at least 53px, and "Nutrition" at 11px is about 50.
 export function CoachMemberBottomNav({ groups, active, onSelect }: { groups: CoachGroup[]; active: string | undefined; onSelect: Select }) {
   return (

@@ -62,45 +62,35 @@ export const CLIENT_CATEGORY_TITLE: Partial<Record<Category, string>> = {
   Notifications: 'Notifications',
 };
 
-// Names a coach sees when looking at a client's workspace. The client's own "Account Settings" is
-// really "the client's profile" from the coach's side, and Home is an overview of them.
-export const COACH_CATEGORY_LABEL: Partial<Record<Category, string>> = {
-  Home: 'Overview',
-  Messages: 'Chat',
-  Achievements: 'Big Dog',
-  'Account Settings': 'Client profile',
-};
-export const COACH_SCREEN_LABEL: Partial<Record<Screen, string>> = {
-  Today: 'Overview',
-  Setup: 'Details',
-  Credits: 'Credits & plan',
-  Info: 'Notes',
-  'Weekly Log': 'Daily check-in',
-  Forms: 'Forms',
-};
-
-// The member's tab labels inside the black header (the November 2026 mock-ups' wording). Screens not listed use their own name.
-export const CLIENT_PILL_LABEL: Partial<Record<Screen, string>> = {
-  'Food Tracking': 'Food diary',
-  'Meal Planner': 'Meal planner',
-  'Weekly Log': 'Daily check-in',
-  'Progress & Photos': 'Photos',
-  'Body Scans': 'Body scans',
-};
-
-// Title for a single-page screen (shown in the header instead of its category).
-export const SCREEN_TITLE: Partial<Record<Screen, string>> = {
+// One name for each screen wherever it shows (CL14): the member's tabs and titles, the coach's tabs for a member, "Screens for this
+// member", a plan's screen list and the page title. The phone app uses the same words. A screen not listed goes by its own name. The
+// `Screen` values themselves are stored (a member's switched-off screens, a plan's screens), so they stay as they are.
+export const SCREEN_NAME: Partial<Record<Screen, string>> = {
   Setup: 'Personal details',
   Credits: 'Credits & membership',
+  Info: 'Notes',
+  Education: 'Learn',
+  'Weekly Log': 'Daily check-in',
+  // The member's progress summary. "Overview" is the coach's page about a member, so this one is "Summary".
+  Overview: 'Summary',
+  'Food Tracking': 'Food diary',
+  'Meal Planner': 'Meal planner',
+  'Photo Diary': 'Photo diary',
+  'Progress & Photos': 'Photos',
+  'Body Scans': 'Body scans',
   'Big Dog': 'Big Dog standards',
-  Events: 'Events',
-  Feedback: 'Feedback',
   'Refer a Friend': 'Refer a friend',
   Rewards: 'Rewards & clubs',
   FAQs: 'FAQs & help',
-  Education: 'Learn',
-  'Weekly Log': 'Daily check-in',
 };
+
+export function screenName(screen: Screen): string {
+  return SCREEN_NAME[screen] ?? screen;
+}
+
+// Single-page screens: the header shows the screen's own name instead of its area's.
+const OWN_TITLE: Screen[] = ['Setup', 'Credits', 'Big Dog', 'Events', 'Feedback', 'Refer a Friend', 'Rewards', 'FAQs', 'Education', 'Weekly Log'];
+export const SCREEN_TITLE: Partial<Record<Screen, string>> = Object.fromEntries(OWN_TITLE.map((s) => [s, screenName(s)]));
 
 export const CATEGORY_ICON: Record<Category, typeof House> = {
   Home: House,
