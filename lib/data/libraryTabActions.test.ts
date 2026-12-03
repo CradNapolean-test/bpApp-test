@@ -66,11 +66,11 @@ describe('the Library page', () => {
     expect(el.props.initialTab).toEqual({ tab: 'forms' });
   });
 
-  it('loads Exercises when the address names no tab or a wrong one', async () => {
+  it('loads Programme templates when the address names no tab or a wrong one (LB24)', async () => {
     signedIn({ id: 'coach-1' }, 'coach');
     await page();
     await page('nonsense');
-    expect(readLibraryTab.mock.calls.map((c) => c[2])).toEqual(['exercises', 'exercises']);
+    expect(readLibraryTab.mock.calls.map((c) => c[2])).toEqual(['templates', 'templates']);
   });
 
   it('sends a signed-out visitor to sign in and a member to their dashboard, as before', async () => {
