@@ -137,11 +137,14 @@ describe('MS10: "No reply needed"', () => {
   });
 
   it('the inbox overview returns the stamp, still for the caller\'s own members only, with the same unread rule', () => {
+    // 0160's own definition, read from its file: 0182 replaces it later, keeping the stamp and the members (lib/migration0182.test.ts).
     const fn = latest('get_coach_chat_overview');
-    expect(fn.file).toMatch(/^0160_/);
     expect(fn.securityDefiner).toBe(true);
     expect(access(fn)).toEqual({ anon: false, authenticated: true });
-    const body = code('get_coach_chat_overview');
+    const start = sql.indexOf('create function public.get_coach_chat_overview()');
+    expect(start).toBeGreaterThan(-1);
+    const body = sql.slice(start, sql.indexOf('$$;', start));
+    expect(body).toMatch(/security definer/);
     expect(body).toMatch(/nr\.marked_at/);
     expect(body).toMatch(/left join chat_no_reply nr on nr\.client_id = p\.id/);
     expect(body).toMatch(/where p\.coach_id = auth\.uid\(\)/);

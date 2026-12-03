@@ -114,6 +114,27 @@ describe('lastSender and needsReply', () => {
     expect(lastSender(convo(null, null), me)).toBeNull();
     expect(needsReply(convo(null, null))).toBe(false);
   });
+
+  // Migration 0182: the newest message of the member or this coach decides, so a colleague's session message after the member's does not
+  // take the conversation out of Needs reply (nor does one on its own put it there).
+  it('a colleague’s message after the member’s still needs a reply', () => {
+    const row = { ...convo('coach-2', '2026-11-05T11:00:00Z'), reply_sender_id: 'member-1', reply_message_at: '2026-11-05T10:00:00Z' };
+    expect(lastSender(row, me)).toBe('team');
+    expect(needsReply(row)).toBe(true);
+    expect(needsReply({ ...row, reply_sender_id: me })).toBe(false);
+    expect(needsReply({ ...row, reply_sender_id: null, reply_message_at: null })).toBe(false);
+  });
+
+  it('marking it "No reply needed" at the colleague’s message settles the member’s', () => {
+    const row = {
+      ...convo('coach-2', '2026-11-05T11:00:00Z'),
+      reply_sender_id: 'member-1',
+      reply_message_at: '2026-11-05T10:00:00Z',
+      no_reply_at: '2026-11-05T11:00:00Z',
+    };
+    expect(replyNotNeeded(row)).toBe(true);
+    expect(needsReply(row)).toBe(false);
+  });
 });
 
 describe('"No reply needed" (MS10)', () => {

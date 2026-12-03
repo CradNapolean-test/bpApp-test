@@ -235,6 +235,10 @@ export interface ChatOverviewRow {
   unread_count: number;
   // When the coach marked the conversation "No reply needed" (MS10, migration 0160); missing before that migration.
   no_reply_at?: string | null;
+  // The newest message the member or this coach wrote, for Needs reply (a colleague's message doesn't count, migration 0182); missing
+  // before that migration.
+  reply_sender_id?: string | null;
+  reply_message_at?: string | null;
 }
 
 export interface ClassRow {

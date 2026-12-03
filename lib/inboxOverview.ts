@@ -55,19 +55,35 @@ export function lastSender(row: { client_id: string; last_message_at: string | n
   return 'team';
 }
 
-type ReplyRow = { client_id: string; last_message_at: string | null; last_sender_id: string | null; no_reply_at?: string | null };
+type ReplyRow = {
+  client_id: string;
+  last_message_at: string | null;
+  last_sender_id: string | null;
+  no_reply_at?: string | null;
+  // The newest message the member or this coach wrote (migration 0182): a colleague's message in the thread (a session message, a group
+  // broadcast) is neither an answer nor something to answer. Missing before 0182, when the newest message of all is used.
+  reply_sender_id?: string | null;
+  reply_message_at?: string | null;
+};
+
+function lastExchange(row: ReplyRow): { at: string | null; sender: string | null } {
+  if (row.reply_message_at !== undefined) return { at: row.reply_message_at, sender: row.reply_sender_id ?? null };
+  return { at: row.last_message_at, sender: row.last_sender_id };
+}
 
 // The coach marked the conversation "No reply needed" (MS10) and the member has not written since: the member's newest message is no
 // newer than the mark.
 export function replyNotNeeded(row: ReplyRow): boolean {
-  if (!row.no_reply_at || row.last_message_at == null || row.last_sender_id !== row.client_id) return false;
-  return time(row.last_message_at) <= time(row.no_reply_at);
+  const { at, sender } = lastExchange(row);
+  if (!row.no_reply_at || at == null || sender !== row.client_id) return false;
+  return time(at) <= time(row.no_reply_at);
 }
 
-// The member wrote last, so the ball is in the coach's court. Opening the thread does not change this (unread does); replying does, and so
-// does marking it "No reply needed", until the member writes again.
+// The member wrote last (of the member and their coach), so the ball is in the coach's court. Opening the thread does not change this
+// (unread does); replying does, and so does marking it "No reply needed", until the member writes again.
 export function needsReply(row: ReplyRow): boolean {
-  return row.last_message_at != null && row.last_sender_id === row.client_id && !replyNotNeeded(row);
+  const { at, sender } = lastExchange(row);
+  return at != null && sender === row.client_id && !replyNotNeeded(row);
 }
 
 // The conversation as it shows straight after the coach marks it (or unmarks it), as the database stores it (set_chat_no_reply): the

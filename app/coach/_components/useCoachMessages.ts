@@ -166,6 +166,10 @@ export function useCoachMessages(initialOverview: ChatOverviewRow[], currentUser
             (payload) => {
               const message = payload.new as ChatMessageRow;
               const isOpenThread = message.client_id === selectedRef.current;
+              // Unread and Needs reply follow the member and this coach only: a colleague's message in the thread (a session message, a
+              // group broadcast) is shown but is neither new to read nor an answer (migration 0182).
+              const fromMember = message.sender_id === message.client_id;
+              const exchange = fromMember || message.sender_id === currentUserId;
               setLocalOverview((prev) =>
                 sortOverview(
                   prev.map((row) =>
@@ -175,8 +179,10 @@ export function useCoachMessages(initialOverview: ChatOverviewRow[], currentUser
                           last_message: message.text ?? (message.audio_path ? '🎤 Voice note' : message.image_path ? '📷 Photo' : null),
                           last_message_at: message.created_at,
                           last_sender_id: message.sender_id,
-                          unread_count:
-                            isOpenThread || message.sender_id === currentUserId ? row.unread_count : row.unread_count + 1,
+                          ...(exchange && row.reply_message_at !== undefined
+                            ? { reply_sender_id: message.sender_id, reply_message_at: message.created_at }
+                            : {}),
+                          unread_count: !isOpenThread && fromMember ? row.unread_count + 1 : row.unread_count,
                         }
                       : row
                   )

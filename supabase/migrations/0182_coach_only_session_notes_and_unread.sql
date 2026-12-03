@@ -15,6 +15,25 @@
 --   The web app reads and writes class_coach_notes (lib/data/classNotes.ts), and reads classes.coach_note only while this table is not
 --   there yet.
 --
+-- 2. A colleague's message in a member's thread is not unread for the member's own coach (Build 8 follow-up).
+-- Before: a coach messaging the members booked into a session (message_session_booked, 0178) writes into the threads of colleagues'
+--   members too. Unread meant "not sent by me" (0141, 0160), so the member's own coach got it as unread (the header badge, the inbox's
+--   "1 new" and Unread), though the message is marked "Another coach" on their screen. It also hid the member's waiting message from
+--   Needs reply, which looked only at who wrote the newest message. The same went for a colleague's group broadcast.
+-- Now:
+--   * coach_unread_total (0141's body) and get_coach_chat_overview's unread_count (0160's body) count only messages the MEMBER wrote,
+--     newer than the coach's last read. Every message in a thread is the member's or a coach's (only the member's own coach can write
+--     there directly, 0153; colleagues' messages come from the session and broadcast functions), and mark_chat_unread (0099) already
+--     goes back to the member's newest message.
+--   * get_coach_chat_overview returns two more columns: reply_sender_id and reply_message_at, the newest message written by the member or
+--     by the caller (their own coach). Needs reply is worked out from these in the app, so a colleague's message is neither an answer nor
+--     a reason to answer. last_message, last_message_at and last_sender_id are unchanged (the list still shows the newest message, marked
+--     as another coach's). Adding output columns needs a drop and create, so its execute rights are set again as they were (signed-in
+--     users only, 0105). One side effect: after a member moves to a new coach, the old coach's replies are not the new coach's, so a
+--     member's last message before the move shows under Needs reply until the new coach answers or marks it "No reply needed".
+--   Either order with the deploy works for this part: the app from before this build ignores the two new columns, and this build's app
+--   works out Needs reply as before while they are missing.
+--
 -- Apply: AFTER the deploy (either order is safe).
 --   Deploy first: until this is applied the new web app finds no class_coach_notes and reads and writes classes.coach_note, as today.
 --   Applied, the notes are copied (including any written meanwhile) and the app uses the table from its next request.
@@ -22,9 +41,11 @@
 --   notes until the deploy (nothing is lost: they are in class_coach_notes). A note typed in that window is moved by the trigger. Saving a
 --   session there without touching its note sends an empty note, which the trigger leaves alone, so the copied note is kept.
 --
--- Guard: the migration stops before changing anything when a table or column it uses is missing, or when classes_move_coach_note
--- already exists with another body. Safe to run twice: "if not exists", "create or replace", the rule and trigger are dropped before they
--- are made, and the copy skips sessions that already have a row.
+-- Guard: the migration stops before changing anything when a table or column it uses is missing, when classes_move_coach_note already
+-- exists with another body, or when coach_unread_total or get_coach_chat_overview is not the expected current one (or this file's, a
+-- second run). Bodies are compared with spaces and line breaks squeezed out. If it stops, send the PRE-FLIGHT's results to the developer.
+-- Safe to run twice: "if not exists", "create or replace", the rule, trigger and overview function are dropped before they are made, and
+-- the copy skips sessions that already have a row.
 --
 -- PRE-FLIGHT (read-only):
 --   select to_regclass('public.class_coach_notes') as notes_table;
@@ -35,7 +56,13 @@
 --   from public.classes;
 -- Note the three numbers: with_a_note is how many notes move; blank notes (only spaces) are emptied, not moved.
 --   select tgname from pg_trigger where tgrelid = 'public.classes'::regclass and not tgisinternal order by 1;
--- Expected before: classes_guard_changes, classes_notify_changes, classes_refuse_delete_with_bookings (and no classes_move_coach_note).
+-- Expected before (from the migrations): classes_guard_changes, classes_notify_changes, classes_refuse_delete_with_bookings; no
+-- classes_move_coach_note.
+--   select p.proname, md5(btrim(regexp_replace(p.prosrc, '\s+', ' ', 'g'))) as body_md5
+--   from pg_proc p where p.pronamespace = 'public'::regnamespace
+--     and p.proname in ('coach_unread_total', 'get_coach_chat_overview') order by 1;
+-- Expected before: coach_unread_total 6c16fbada6fe80de82db906120aaf9a9 (0141's body), get_coach_chat_overview
+-- 2c3904972ac9cd552d9b88a1c004c04a (0160's body).
 --
 -- AFTER (read-only):
 --   select (select count(*) from public.class_coach_notes) as notes_moved,
@@ -54,12 +81,22 @@
 -- Expected: one row, eee7e1d563bff8d46f4bdf4bc2ca3991, true, {search_path=public}, false.
 --   (the PRE-FLIGHT's trigger query again)
 -- Expected: the three before, and classes_move_coach_note.
--- Then, signed in as a coach, open Classes > Timetable: the sessions show their notes as before.
+--   (the PRE-FLIGHT's coach_unread_total / get_coach_chat_overview query again)
+-- Expected after: coach_unread_total 61582325208f7db36513a28ec7485d54, get_coach_chat_overview d3a24a9a81a942505f67edc94034de75
+-- (this file's bodies).
+--   select has_function_privilege('anon', 'public.coach_unread_total()', 'execute') as anon_total,
+--          has_function_privilege('authenticated', 'public.coach_unread_total()', 'execute') as signed_in_total,
+--          has_function_privilege('anon', 'public.get_coach_chat_overview()', 'execute') as anon_overview,
+--          has_function_privilege('authenticated', 'public.get_coach_chat_overview()', 'execute') as signed_in_overview;
+-- Expected: false, true, false, true (as before).
+-- Then, signed in as a coach: Classes > Timetable shows the sessions' notes as before, and Messages shows the same conversations; a
+-- conversation whose only new message is a colleague's is no longer unread.
 
 do $guard$
 declare
   v_md5 text;
   v_name text;
+  v_check record;
 begin
   -- New function: absent, or already this file's (a second run).
   select md5(btrim(regexp_replace(p.prosrc, '\s+', ' ', 'g'))) into v_md5
@@ -85,6 +122,30 @@ begin
   if (select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'my_gym_id') <> 1 then
     raise exception 'my_gym_id is missing or has more than one version, so nothing was changed.';
   end if;
+
+  -- Replaced functions: each must be there once, with its latest migration's body (was) or this file's own (now, a second run).
+  for v_check in
+    select * from (values
+      ('coach_unread_total', '6c16fbada6fe80de82db906120aaf9a9', '61582325208f7db36513a28ec7485d54'),
+      ('get_coach_chat_overview', '2c3904972ac9cd552d9b88a1c004c04a', 'd3a24a9a81a942505f67edc94034de75')
+    ) as t(name, was, now)
+  loop
+    if (select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = v_check.name) <> 1 then
+      raise exception '% is missing or has more than one version, so nothing was changed.', v_check.name;
+    end if;
+    select md5(btrim(regexp_replace(p.prosrc, '\s+', ' ', 'g'))) into v_md5
+    from pg_proc p
+    where p.pronamespace = 'public'::regnamespace and p.proname = v_check.name;
+    if v_md5 not in (v_check.was, v_check.now) then
+      raise exception '% has changed since this file was written (body md5 %), so nothing was changed.', v_check.name, v_md5;
+    end if;
+  end loop;
+
+  foreach v_name in array array['public.chat_messages', 'public.chat_threads', 'public.chat_no_reply', 'public.client_profiles'] loop
+    if to_regclass(v_name) is null then
+      raise exception 'table % is missing, so nothing was changed.', v_name;
+    end if;
+  end loop;
 end;
 $guard$;
 
@@ -149,5 +210,92 @@ on conflict (class_id) do nothing;
 
 update public.classes set coach_note = null where coach_note is not null;
 
--- The API sees the new table straight away.
+-- ---- 2. Unread and Needs reply: the member's messages, not a colleague's ---------------------------------------------------------------
+
+-- 0141's body, counting only the member's own messages (cm.sender_id = p.id) instead of every message the caller did not send.
+create or replace function public.coach_unread_total()
+returns bigint
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select count(*)
+  from chat_messages cm
+  join profiles p on p.id = cm.client_id and p.coach_id = auth.uid()
+  left join chat_threads ct on ct.client_id = p.id
+  where cm.sender_id = p.id
+    and cm.created_at > coalesce(ct.coach_last_read_at, '-infinity'::timestamptz);
+$$;
+
+revoke execute on function public.coach_unread_total() from public, anon;
+grant execute on function public.coach_unread_total() to authenticated;
+
+-- 0160's body with the same unread rule as coach_unread_total, and the newest message the member or the caller wrote (rm) for Needs reply.
+drop function if exists public.get_coach_chat_overview();
+
+create function public.get_coach_chat_overview()
+returns table (
+  client_id uuid,
+  client_name text,
+  last_message text,
+  last_message_at timestamptz,
+  last_sender_id uuid,
+  unread_count bigint,
+  no_reply_at timestamptz,
+  reply_sender_id uuid,
+  reply_message_at timestamptz
+)
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select
+    p.id,
+    coalesce(cp.name, p.email),
+    lm.preview,
+    lm.created_at,
+    lm.sender_id,
+    coalesce(uc.unread_count, 0),
+    nr.marked_at,
+    rm.sender_id,
+    rm.created_at
+  from profiles p
+  left join client_profiles cp on cp.client_id = p.id
+  left join lateral (
+    select
+      coalesce(
+        text,
+        case when audio_path is not null then 'Voice note' when image_path is not null then 'Photo' end
+      ) as preview,
+      created_at,
+      sender_id
+    from chat_messages
+    where chat_messages.client_id = p.id
+    order by created_at desc limit 1
+  ) lm on true
+  left join lateral (
+    select created_at, sender_id
+    from chat_messages
+    where chat_messages.client_id = p.id
+      and chat_messages.sender_id in (p.id, auth.uid())
+    order by created_at desc limit 1
+  ) rm on true
+  left join chat_threads ct on ct.client_id = p.id
+  left join chat_no_reply nr on nr.client_id = p.id
+  left join lateral (
+    select count(*) as unread_count from chat_messages cm
+    where cm.client_id = p.id
+      and cm.sender_id = p.id
+      and cm.created_at > coalesce(ct.coach_last_read_at, '-infinity'::timestamptz)
+  ) uc on true
+  where p.coach_id = auth.uid()
+  order by lm.created_at desc nulls last;
+$$;
+
+revoke execute on function public.get_coach_chat_overview() from public, anon;
+grant execute on function public.get_coach_chat_overview() to authenticated;
+
+-- The API sees the new table and the overview's new columns straight away.
 notify pgrst, 'reload schema';

@@ -28,14 +28,15 @@ describe('coach_unread_total (CP1)', () => {
     expect(body).toMatch(/p\.coach_id = auth\.uid\(\)/);
   });
 
-  it('counts messages the caller did not send, newer than the coach\'s last read', () => {
-    expect(body).toMatch(/cm\.sender_id is distinct from auth\.uid\(\)/);
+  // Since 0182: only the member's own messages, so a colleague's session message or group broadcast is not unread for the member's coach.
+  it('counts the member\'s own messages, newer than the coach\'s last read', () => {
+    expect(body).toMatch(/cm\.sender_id = p\.id/);
+    expect(body).not.toMatch(/sender_id is distinct from auth\.uid\(\)/);
     expect(body).toMatch(/cm\.created_at > coalesce\(ct\.coach_last_read_at, '-infinity'::timestamptz\)/);
   });
 
   it('uses the same unread rule as the inbox overview it replaces for the badge', () => {
     const overview = code('get_coach_chat_overview');
-    expect(overview).toMatch(/cm\.sender_id <> auth\.uid\(\)/);
-    expect(overview).toMatch(/cm\.created_at > coalesce\(ct\.coach_last_read_at, '-infinity'::timestamptz\)/);
+    expect(overview).toMatch(/cm\.client_id = p\.id\s+and cm\.sender_id = p\.id\s+and cm\.created_at > coalesce\(ct\.coach_last_read_at, '-infinity'::timestamptz\)/);
   });
 });

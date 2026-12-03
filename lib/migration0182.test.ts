@@ -67,11 +67,50 @@ describe('migration 0182, session notes for coaches only', () => {
     expect(code.slice(copy, empty)).toContain('on conflict (class_id) do nothing');
   });
 
+  it('the copy runs after the guard, and the API is told to reload at the end', () => {
+    expect(code.indexOf('$guard$;')).toBeLessThan(code.indexOf('create table if not exists public.class_coach_notes'));
+    expect(code.trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+
   it('moves a note still written to the column, after the row exists, and never wipes a saved note for an empty one', () => {
     expect(code).toMatch(/after insert or update of coach_note on public\.classes\s+for each row\s+when \(new\.coach_note is not null\)/);
     const block = functionBlock('classes_move_coach_note');
     expect(block).toContain("if nullif(btrim(new.coach_note), '') is not null then");
     expect(block).not.toMatch(/delete from class_coach_notes/);
     expect(block).toContain('update classes set coach_note = null where id = new.id;');
+  });
+});
+
+describe('migration 0182, unread and Needs reply follow the member and their own coach', () => {
+  it('guards both replaced functions with their latest migration\'s md5 and this file\'s', () => {
+    expect(code).toContain(`('coach_unread_total', '6c16fbada6fe80de82db906120aaf9a9', '${bodyMd5('coach_unread_total')}')`);
+    expect(code).toContain(`('get_coach_chat_overview', '2c3904972ac9cd552d9b88a1c004c04a', '${bodyMd5('get_coach_chat_overview')}')`);
+    expect(sql).toContain(`coach_unread_total ${bodyMd5('coach_unread_total')}, get_coach_chat_overview ${bodyMd5('get_coach_chat_overview')}`);
+  });
+
+  it('both stay security definer with a fixed search path, for signed-in users only', () => {
+    for (const name of ['coach_unread_total', 'get_coach_chat_overview']) {
+      const block = functionBlock(name);
+      expect(block).toContain('security definer');
+      expect(block).toContain('set search_path = public');
+      expect(code).toContain(`revoke execute on function public.${name}() from public, anon;`);
+      expect(code).toContain(`grant execute on function public.${name}() to authenticated;`);
+    }
+  });
+
+  it('both count only the member\'s own messages since the coach last read, for the caller\'s own members', () => {
+    const total = functionBlock('coach_unread_total');
+    expect(total).toContain('join profiles p on p.id = cm.client_id and p.coach_id = auth.uid()');
+    expect(total).toMatch(/where cm\.sender_id = p\.id\s+and cm\.created_at > coalesce\(ct\.coach_last_read_at, '-infinity'::timestamptz\)/);
+    const overview = functionBlock('get_coach_chat_overview');
+    expect(overview).toMatch(/and cm\.sender_id = p\.id\s+and cm\.created_at > coalesce\(ct\.coach_last_read_at, '-infinity'::timestamptz\)/);
+    expect(overview).toContain('where p.coach_id = auth.uid()');
+    expect(overview).not.toMatch(/sender_id <> auth\.uid\(\)/);
+  });
+
+  it('the overview keeps its columns and adds the newest message of the member or the caller, dropped and made again', () => {
+    expect(code.indexOf('drop function if exists public.get_coach_chat_overview();')).toBeLessThan(code.indexOf('create function public.get_coach_chat_overview()'));
+    expect(code).toMatch(/no_reply_at timestamptz,\s+reply_sender_id uuid,\s+reply_message_at timestamptz\s+\)/);
+    expect(functionBlock('get_coach_chat_overview')).toContain('and chat_messages.sender_id in (p.id, auth.uid())');
   });
 });
