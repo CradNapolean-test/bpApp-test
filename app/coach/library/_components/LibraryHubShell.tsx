@@ -26,14 +26,14 @@ import type { LibraryTabData } from '@/lib/data/libraryTabs';
 import { tabSource, writeLibraryTabToUrl, type CachedTab, type LibrarySummary, type LibraryTabSlug } from '@/lib/libraryTabs';
 import { getDataVersion, getServerDataVersion, subscribeDataVersion } from '@/lib/refreshSignal';
 
-type Tab = 'Exercises' | 'Program templates' | 'Education' | 'Forms' | 'Foods';
+type Tab = 'Exercises' | 'Programme templates' | 'Education' | 'Forms' | 'Foods';
 
 // What each tab is called in the address (?tab=...), so a reload or a shared link opens the same tab.
-const TAB_SLUG: Record<Tab, LibraryTabSlug> = { Exercises: 'exercises', 'Program templates': 'templates', Education: 'education', Forms: 'forms', Foods: 'foods' };
+const TAB_SLUG: Record<Tab, LibraryTabSlug> = { Exercises: 'exercises', 'Programme templates': 'templates', Education: 'education', Forms: 'forms', Foods: 'foods' };
 
 const TAB_NAME: Record<LibraryTabSlug, Tab> = {
   exercises: 'Exercises',
-  templates: 'Program templates',
+  templates: 'Programme templates',
   education: 'Education',
   forms: 'Forms',
   foods: 'Foods',
@@ -118,7 +118,9 @@ export function LibraryHubShell({
         <LibraryTiles
           active={tab}
           onSelect={setTab}
+          // Programme templates first: the Library opens on them (LB24).
           tiles={[
+            { tab: 'Programme templates', label: 'Templates', value: summary.templates, sub: rollingOut > 0 ? `${rollingOut} rolling out` : 'None rolling out' },
             {
               tab: 'Exercises',
               label: 'Exercises',
@@ -126,7 +128,6 @@ export function LibraryHubShell({
               sub: noVideo > 0 ? `${noVideo} without a video` : 'All have a video',
               warn: noVideo > 0,
             },
-            { tab: 'Program templates', label: 'Templates', value: summary.templates, sub: rollingOut > 0 ? `${rollingOut} rolling out` : 'None rolling out' },
             { tab: 'Education', label: 'Education', value: summary.courses, sub: summary.courses === 1 ? 'course' : 'courses' },
             { tab: 'Forms', label: 'Forms', value: summary.forms, sub: summary.forms === 1 ? 'form' : 'forms' },
             { tab: 'Foods', label: 'Foods', sub: 'The food list members log from' },

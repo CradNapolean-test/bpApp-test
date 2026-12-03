@@ -928,7 +928,7 @@ export function WorkoutTab({
       destructive: true,
     });
     if (!ok) return;
-    await runMutate(() => deleteProgram(programId), { success: 'Program deleted' });
+    await runMutate(() => deleteProgram(programId), { success: 'Programme deleted' });
   }
 
   async function handleDeleteDay(dayId: string, label: string) {
@@ -1097,7 +1097,7 @@ export function WorkoutTab({
               ? `${upcoming[0].name} starts ${prettyDate(upcoming[0].start_date ?? todayIsoLocal)}.`
               : isCoachView
                 ? 'Start one from a template, or build one from scratch.'
-                : "Your coach hasn't built your program yet — it'll show up here once they do."
+                : "Your coach hasn't built your programme yet — it'll show up here once they do."
           }
         />
       )}

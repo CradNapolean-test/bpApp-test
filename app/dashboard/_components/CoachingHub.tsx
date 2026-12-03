@@ -224,7 +224,7 @@ export function CoachingHub({
         onClick: () => onOpenWorkoutDay(todaysDay.id),
       }
     : {
-        title: activeBlock ? 'Rest day · no workout today' : program ? 'Your programme' : "This week's program",
+        title: activeBlock ? 'Rest day · no workout today' : program ? 'Your programme' : "This week's programme",
         subtitle: activeBlock
           ? `${program?.name ?? 'Programme'} · tap to see the week`
           : program
@@ -233,7 +233,7 @@ export function CoachingHub({
               : program.start_date > todayIso
                 ? `${program.name} · starts ${new Date(program.start_date + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}`
                 : (programmeNotice?.text ?? `${program.name} · this programme has finished`)
-            : 'No program assigned yet',
+            : 'No programme assigned yet',
         onClick: () => onNavigate('Training', 'Workout'),
       };
 

@@ -8,9 +8,10 @@ describe('parseLibraryTab (the address picks the tab that opens, LB25)', () => {
     expect(parseLibraryTab('education')).toBe('education');
   });
 
-  it('opens Exercises when the address names no tab or one that does not exist', () => {
-    expect(DEFAULT_LIBRARY_TAB).toBe('exercises');
-    for (const bad of [undefined, null, '', 'Forms', 'templates ', '__proto__', 'constructor']) expect(parseLibraryTab(bad)).toBe('exercises');
+  it('opens Programme templates when the address names no tab or one that does not exist (LB24)', () => {
+    expect(DEFAULT_LIBRARY_TAB).toBe('templates');
+    for (const bad of [undefined, null, '', 'Forms', 'templates ', '__proto__', 'constructor']) expect(parseLibraryTab(bad)).toBe('templates');
+    expect(parseLibraryTab('exercises')).toBe('exercises');
   });
 
   it('takes the first of a repeated ?tab=', () => {

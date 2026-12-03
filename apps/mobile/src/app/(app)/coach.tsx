@@ -32,7 +32,7 @@ function trainingCard(w: TodayWorkout | undefined): { title: string; subtitle: s
   if (w.status === 'rest_day') return { title: 'Rest day · no workout today', subtitle: `${w.programName} · tap to see the week`, week: w.weekNum };
   if (w.status === 'ended') return { title: 'Your programme', subtitle: w.notice?.text ?? `${w.programName} · this programme has finished` };
   if (w.status === 'no_start_date') return { title: 'Your programme', subtitle: `${w.programName} · no start date yet, ask your coach` };
-  return { title: "This week's program", subtitle: 'No program assigned yet' };
+  return { title: "This week's programme", subtitle: 'No programme assigned yet' };
 }
 
 // The Coach tab, "My coaching" (web CoachingHub): the coach on a teal tile in the black header, then today's calories and macros,

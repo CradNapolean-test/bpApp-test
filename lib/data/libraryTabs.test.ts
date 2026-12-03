@@ -47,7 +47,7 @@ describe('readLibraryTab', () => {
     expect(Object.keys(data).sort()).toEqual(['exercises', 'tab', 'usage']);
   });
 
-  it('Program templates reads templates, the library for its pickers, groups, members and rollouts', async () => {
+  it('Programme templates reads templates, the library for its pickers, groups, members and rollouts', async () => {
     const data = await readLibraryTab({} as never, 'coach-1', 'templates');
     expect(calls.sort()).toEqual(['exercises', 'groups', 'members', 'rollouts', 'templates']);
     expect(data).toMatchObject({ tab: 'templates', members: [{ id: 'mine-1', name: 'm@example.com' }] });

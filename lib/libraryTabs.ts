@@ -5,8 +5,8 @@
 export const LIBRARY_TAB_SLUGS = ['exercises', 'templates', 'education', 'forms', 'foods'] as const;
 export type LibraryTabSlug = (typeof LIBRARY_TAB_SLUGS)[number];
 
-// The tab the Library opens on when the address names none (or names one that doesn't exist).
-export const DEFAULT_LIBRARY_TAB: LibraryTabSlug = 'exercises';
+// The tab the Library opens on when the address names none (or names one that doesn't exist): Programme templates (LB24).
+export const DEFAULT_LIBRARY_TAB: LibraryTabSlug = 'templates';
 
 // ?tab=... from the address (a reload, a shared link, /coach/forms and /coach/education redirect here) -> the tab to open.
 export function parseLibraryTab(param: string | string[] | null | undefined): LibraryTabSlug {

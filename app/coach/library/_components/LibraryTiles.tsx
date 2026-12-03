@@ -17,7 +17,7 @@ export interface LibraryTile<T extends string> {
 
 const ICONS: Record<string, LucideIcon> = {
   Exercises: Dumbbell,
-  'Program templates': LayoutList,
+  'Programme templates': LayoutList,
   Education: GraduationCap,
   Forms: ClipboardList,
   Foods: Utensils,
