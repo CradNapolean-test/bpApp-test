@@ -7,6 +7,8 @@
 //     "No reply needed" after the member's newest message (the Messages list's Needs reply rule, lib/inboxOverview.ts).
 //   Oldest waiting: when the earliest of those unanswered messages was sent.
 //   Usual reply time: the median, over the last 30 days, of the time from a member's first unanswered message to the coach's next message.
+//   Both read only the member's messages and their own coach's (migration 0183): a colleague's message in the thread (a session message or a
+//   group broadcast) neither answers the member nor makes them wait.
 
 // What a screen says when it is deployed before migration 0176 is applied.
 export const READ_NEEDS_0176 = "These figures need a database update (migration 0176) that hasn't been applied yet.";
