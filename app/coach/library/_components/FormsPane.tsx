@@ -160,7 +160,7 @@ function FormEditorOverlay({
               payload.map(({ id: _id, ...rest }) => rest), // eslint-disable-line @typescript-eslint/no-unused-vars
               gymId
             ),
-      { success: editingId ? 'Template saved' : 'Template created', onDone: onClose }
+      { success: editingId ? 'Form saved' : 'Form created', onDone: onClose }
     );
   }
 
@@ -288,7 +288,11 @@ function FormEditorOverlay({
               </div>
             </div>
           ))}
-          <button type="button" onClick={addQuestion} className="text-xs font-medium text-zinc-500 hover:underline">
+          <button
+            type="button"
+            onClick={addQuestion}
+            className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl border-[1.5px] border-black/20 px-4 text-sm font-bold text-black dark:border-white/25 dark:text-zinc-50"
+          >
             + Add question
           </button>
         </div>
@@ -297,7 +301,7 @@ function FormEditorOverlay({
 
         <div className="flex gap-2">
           <Button type="submit" variant="primary" disabled={saving}>
-            {saving ? 'Saving…' : editingId ? 'Save changes' : 'Create template'}
+            {saving ? 'Saving…' : editingId ? 'Save changes' : 'Create form'}
           </Button>
           <Button type="button" variant="ghost" onClick={onClose}>
             Cancel
@@ -551,11 +555,11 @@ export function FormsPane({
     try {
       full = await getFormTemplateWithQuestions(id);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not load that template');
+      toast.error(err instanceof Error ? err.message : 'Could not load that form');
       return;
     }
     if (!full) {
-      toast.error('That template no longer exists');
+      toast.error('That form no longer exists');
       return;
     }
     setEditorState({
@@ -601,12 +605,12 @@ export function FormsPane({
   async function handleDelete(id: string) {
     const template = initialTemplates.find((t) => t.id === id);
     const ok = await confirm({
-      title: `Delete "${template?.name ?? 'this template'}"?`,
+      title: `Delete "${template?.name ?? 'this form'}"?`,
       body: 'Every assignment of this form and the answers members already submitted are deleted too. This cannot be undone.',
       destructive: true,
     });
     if (!ok) return;
-    await runDelete(() => deleteFormTemplate(id, gymId), { success: 'Template deleted', onDone: () => setEditorState(null) });
+    await runDelete(() => deleteFormTemplate(id, gymId), { success: 'Form deleted', onDone: () => setEditorState(null) });
   }
 
   return (
@@ -631,7 +635,11 @@ export function FormsPane({
       {starterOpen && <StarterFormsSheet addingId={addingStarter} onAdd={addStarter} onClose={() => setStarterOpen(false)} />}
 
       {initialTemplates.length === 0 ? (
-        <EmptyState icon={ClipboardList} title="No form templates yet" hint="Add one above, or start from a ready-made health questionnaire." />
+        <EmptyState
+          icon={ClipboardList}
+          title="No forms yet"
+          hint="Build one here, or start from a ready-made health questionnaire, then send it to a member or a whole group."
+        />
       ) : (
         <div className="overflow-hidden rounded-[20px] border border-black/[.08] bg-card dark:border-white/10">
           <div className="flex flex-wrap items-baseline justify-between gap-3 px-5 pb-3.5 pt-[18px] sm:px-6">
