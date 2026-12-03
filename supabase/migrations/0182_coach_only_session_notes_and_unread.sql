@@ -34,6 +34,15 @@
 --   Either order with the deploy works for this part: the app from before this build ignores the two new columns, and this build's app
 --   works out Needs reply as before while they are missing.
 --
+-- 3. A coach's login switched back on is filed under the right gym (Build 4 follow-up).
+-- Before: log_staff_login_on (0176) filed every "login_on" under the gym the coach was last removed from. When the owner adds a removed
+--   coach to another gym of theirs (Add coach with that coach's address), the record went to the old gym.
+-- Now: 0176's body, filed under the coach's active gym when they have one (Add coach now adds the coach first, which gives a coach with no
+--   gym this one, and switches the login back on after), else, as before, under the gym they were last removed from (the team list's
+--   switch, which the app now allows only from that gym). Who did it is still unknown to the database (the app server's key).
+--   Either order with the deploy is safe: the old Add coach switches the login on before adding, so it is filed as before; the new one on
+--   the old trigger is filed as before too.
+--
 -- Apply: AFTER the deploy (either order is safe).
 --   Deploy first: until this is applied the new web app finds no class_coach_notes and reads and writes classes.coach_note, as today.
 --   Applied, the notes are copied (including any written meanwhile) and the app uses the table from its next request.
@@ -42,8 +51,8 @@
 --   session there without touching its note sends an empty note, which the trigger leaves alone, so the copied note is kept.
 --
 -- Guard: the migration stops before changing anything when a table or column it uses is missing, when classes_move_coach_note already
--- exists with another body, or when coach_unread_total or get_coach_chat_overview is not the expected current one (or this file's, a
--- second run). Bodies are compared with spaces and line breaks squeezed out. If it stops, send the PRE-FLIGHT's results to the developer.
+-- exists with another body, or when coach_unread_total, get_coach_chat_overview or log_staff_login_on is not the expected current one
+-- (or this file's, a second run). Bodies are compared with spaces and line breaks squeezed out. If it stops, send the PRE-FLIGHT's results to the developer.
 -- Safe to run twice: "if not exists", "create or replace", the rule, trigger and overview function are dropped before they are made, and
 -- the copy skips sessions that already have a row.
 --
@@ -60,9 +69,9 @@
 -- classes_move_coach_note.
 --   select p.proname, md5(btrim(regexp_replace(p.prosrc, '\s+', ' ', 'g'))) as body_md5
 --   from pg_proc p where p.pronamespace = 'public'::regnamespace
---     and p.proname in ('coach_unread_total', 'get_coach_chat_overview') order by 1;
+--     and p.proname in ('coach_unread_total', 'get_coach_chat_overview', 'log_staff_login_on') order by 1;
 -- Expected before: coach_unread_total 6c16fbada6fe80de82db906120aaf9a9 (0141's body), get_coach_chat_overview
--- 2c3904972ac9cd552d9b88a1c004c04a (0160's body).
+-- 2c3904972ac9cd552d9b88a1c004c04a (0160's body), log_staff_login_on 83f610ed097ec81c60f9bb0dfc9ab3bc (0176's body).
 --
 -- AFTER (read-only):
 --   select (select count(*) from public.class_coach_notes) as notes_moved,
@@ -81,9 +90,9 @@
 -- Expected: one row, eee7e1d563bff8d46f4bdf4bc2ca3991, true, {search_path=public}, false.
 --   (the PRE-FLIGHT's trigger query again)
 -- Expected: the three before, and classes_move_coach_note.
---   (the PRE-FLIGHT's coach_unread_total / get_coach_chat_overview query again)
--- Expected after: coach_unread_total 61582325208f7db36513a28ec7485d54, get_coach_chat_overview d3a24a9a81a942505f67edc94034de75
--- (this file's bodies).
+--   (the PRE-FLIGHT's coach_unread_total / get_coach_chat_overview / log_staff_login_on query again)
+-- Expected after: coach_unread_total 61582325208f7db36513a28ec7485d54, get_coach_chat_overview d3a24a9a81a942505f67edc94034de75,
+-- log_staff_login_on ba2e866a209cfaff428edf0c9148da4c (this file's bodies).
 --   select has_function_privilege('anon', 'public.coach_unread_total()', 'execute') as anon_total,
 --          has_function_privilege('authenticated', 'public.coach_unread_total()', 'execute') as signed_in_total,
 --          has_function_privilege('anon', 'public.get_coach_chat_overview()', 'execute') as anon_overview,
@@ -127,7 +136,8 @@ begin
   for v_check in
     select * from (values
       ('coach_unread_total', '6c16fbada6fe80de82db906120aaf9a9', '61582325208f7db36513a28ec7485d54'),
-      ('get_coach_chat_overview', '2c3904972ac9cd552d9b88a1c004c04a', 'd3a24a9a81a942505f67edc94034de75')
+      ('get_coach_chat_overview', '2c3904972ac9cd552d9b88a1c004c04a', 'd3a24a9a81a942505f67edc94034de75'),
+      ('log_staff_login_on', '83f610ed097ec81c60f9bb0dfc9ab3bc', 'ba2e866a209cfaff428edf0c9148da4c')
     ) as t(name, was, now)
   loop
     if (select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = v_check.name) <> 1 then
@@ -141,7 +151,7 @@ begin
     end if;
   end loop;
 
-  foreach v_name in array array['public.chat_messages', 'public.chat_threads', 'public.chat_no_reply', 'public.client_profiles'] loop
+  foreach v_name in array array['public.chat_messages', 'public.chat_threads', 'public.chat_no_reply', 'public.client_profiles', 'public.staff_activity'] loop
     if to_regclass(v_name) is null then
       raise exception 'table % is missing, so nothing was changed.', v_name;
     end if;
@@ -296,6 +306,35 @@ $$;
 
 revoke execute on function public.get_coach_chat_overview() from public, anon;
 grant execute on function public.get_coach_chat_overview() to authenticated;
+
+-- ---- 3. A login switched back on, filed under the right gym -----------------------------------------------------------------------------
+
+-- 0176's body, filed under the coach's active gym first. The trigger (after update of deactivated_at on profiles, when it is cleared) is
+-- unchanged.
+create or replace function public.log_staff_login_on()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $fn$
+declare
+  v_gym uuid;
+begin
+  v_gym := new.gym_id;
+  if v_gym is null then
+    select s.gym_id into v_gym
+    from staff_activity s
+    where s.coach_id = new.id and s.action = 'coach_removed'
+    order by s.created_at desc, s.id desc
+    limit 1;
+  end if;
+  insert into staff_activity (gym_id, action, actor_id, coach_id)
+  values (v_gym, 'login_on', auth.uid(), new.id);
+  return new;
+end;
+$fn$;
+
+revoke execute on function public.log_staff_login_on() from public, anon, authenticated;
 
 -- The API sees the new table and the overview's new columns straight away.
 notify pgrst, 'reload schema';

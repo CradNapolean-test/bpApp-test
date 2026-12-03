@@ -44,6 +44,14 @@ export function mayEnableLogin(coach: CoachFacts): LoginChange {
   return { ok: true };
 }
 
+// The gym a request names must be the one the coach was last removed from (the database's staff record, staff_activity, migration 0176):
+// a gym admin or owner switches the login of their own gym's former coach only, never that of a coach removed from another gym or
+// organisation. A coach removed before that record existed has no entry, so their login can't be switched here.
+export function removedFromThisGym(lastRemovedGymId: string | null, gymId: string): LoginChange {
+  if (lastRemovedGymId !== null && lastRemovedGymId === gymId) return { ok: true };
+  return { ok: false, error: 'This coach was not removed from this gym.' };
+}
+
 export interface ResetLinkFacts {
   callerId: string;
   // The caller is a gym admin of the member's gym.

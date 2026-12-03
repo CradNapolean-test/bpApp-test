@@ -590,8 +590,10 @@ export async function getBusinessOverview(): Promise<BusinessOverview | null> {
   const ago30 = toIsoDate(addDays(new Date(todayIso + 'T00:00:00Z'), -30));
 
   const gymId = me.gym_id;
-  const [{ data: coachRows }, { rows, error }, followThrough] = await Promise.all([
-    supabase.from('profiles').select('id, email, display_name').eq('role', 'coach').eq('gym_id', gymId),
+  // Every coach who works at this gym (coach_gym_memberships), not only those whose active gym it is: a coach who works at two gyms and
+  // has the other one open still coaches members here.
+  const [{ data: memberships }, { rows, error }, followThrough] = await Promise.all([
+    supabase.from('coach_gym_memberships').select('coach_id, coach:coach_id(id, email, display_name)').eq('gym_id', gymId).order('created_at'),
     fetchAllPages((from, to) =>
       supabase
         .from('profiles')
@@ -617,9 +619,13 @@ export async function getBusinessOverview(): Promise<BusinessOverview | null> {
   ]);
   if (error) throw new Error(error.message);
 
-  const coachName = new Map((coachRows ?? []).map((c) => [c.id, c.display_name || c.email]));
+  const coachRows = (memberships ?? []).flatMap((row) => {
+    const coach = Array.isArray(row.coach) ? row.coach[0] : row.coach;
+    return coach ? [{ id: row.coach_id as string, email: coach.email as string, display_name: coach.display_name as string | null }] : [];
+  });
+  const coachName = new Map(coachRows.map((c) => [c.id, c.display_name || c.email]));
   const team = new Map<string, BusinessOverview['team'][number]>();
-  for (const c of coachRows ?? []) {
+  for (const c of coachRows) {
     team.set(c.id, { coachId: c.id, name: coachName.get(c.id) ?? 'Coach', members: 0, checkedIn: 0, eligible: 0, quiet: 0, toReview: 0 });
   }
   const planCounts = new Map<string, number>();

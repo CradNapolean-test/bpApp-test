@@ -114,3 +114,20 @@ describe('migration 0182, unread and Needs reply follow the member and their own
     expect(functionBlock('get_coach_chat_overview')).toContain('and chat_messages.sender_id in (p.id, auth.uid())');
   });
 });
+
+describe('migration 0182, a login switched back on is filed under the right gym', () => {
+  it('guards log_staff_login_on with 0176\'s md5 and this file\'s', () => {
+    expect(code).toContain(`('log_staff_login_on', '83f610ed097ec81c60f9bb0dfc9ab3bc', '${bodyMd5('log_staff_login_on')}')`);
+    expect(sql).toContain(`log_staff_login_on ${bodyMd5('log_staff_login_on')} (this file's bodies)`);
+  });
+
+  it('files it under the coach\'s active gym first, else the gym they were last removed from', () => {
+    const block = functionBlock('log_staff_login_on');
+    expect(block).toContain('security definer');
+    expect(block).toContain('set search_path = public');
+    expect(block).toMatch(/v_gym := new\.gym_id;\s+if v_gym is null then\s+select s\.gym_id into v_gym/);
+    expect(block).toContain("where s.coach_id = new.id and s.action = 'coach_removed'");
+    expect(code).toContain('revoke execute on function public.log_staff_login_on() from public, anon, authenticated;');
+    expect(code).not.toMatch(/drop trigger if exists log_staff_login_on/);
+  });
+});

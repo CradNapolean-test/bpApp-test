@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LOGIN_OFF, mayDisableLogin, mayEnableLogin, mayMakeResetLink, mayManageGym } from './gymAccess';
+import { LOGIN_OFF, mayDisableLogin, mayEnableLogin, mayMakeResetLink, mayManageGym, removedFromThisGym } from './gymAccess';
 
 describe('mayManageGym', () => {
   it('lets the owner of the gym\'s organisation manage it', () => {
@@ -77,5 +77,16 @@ describe('mayMakeResetLink', () => {
 describe('ban length', () => {
   it('is a very long time, not a day', () => {
     expect(parseInt(LOGIN_OFF, 10)).toBeGreaterThan(24 * 365 * 10);
+  });
+});
+
+describe('removedFromThisGym (Build 4 follow-up)', () => {
+  it('lets the gym the coach was last removed from switch their login', () => {
+    expect(removedFromThisGym('gym-a', 'gym-a')).toEqual({ ok: true });
+  });
+
+  it('refuses another gym, and a coach with no removal on record', () => {
+    expect(removedFromThisGym('gym-a', 'gym-b').ok).toBe(false);
+    expect(removedFromThisGym(null, 'gym-a').ok).toBe(false);
   });
 });

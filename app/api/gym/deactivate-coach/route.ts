@@ -2,12 +2,13 @@ import { NextResponse } from 'next/server';
 import * as Sentry from '@sentry/nextjs';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { LOGIN_OFF, LOGIN_ON, mayDisableLogin, mayEnableLogin, mayManageGym } from '@/lib/gymAccess';
+import { LOGIN_OFF, LOGIN_ON, mayDisableLogin, mayEnableLogin, mayManageGym, removedFromThisGym } from '@/lib/gymAccess';
 
 // Switches a coach's login off after they were removed from their last gym (CH1), or back on. Removing a coach from a gym only changes
 // the database; this is what stops the password working. It can only be used on a coach the database has already marked as having no
-// gym left (remove_coach_from_gym sets profiles.deactivated_at), by a gym admin of the gym they were removed from, or by the owner of
-// that gym's organisation, so a request that names any other account does nothing.
+// gym left (remove_coach_from_gym sets profiles.deactivated_at), by a gym admin of the gym they were last removed from, or by the owner of
+// that gym's organisation (the staff record, staff_activity, says which gym that was), so a request that names any other account or gym
+// does nothing.
 //
 // body: { gymId, coachId, action?: 'deactivate' | 'reactivate' }
 export async function POST(request: Request) {
@@ -38,10 +39,25 @@ export async function POST(request: Request) {
   if (!allowed) return NextResponse.json({ error: 'Not allowed' }, { status: 403 });
 
   const admin = createAdminClient();
-  const [{ data: target }, { count }] = await Promise.all([
+  const [{ data: target }, { count }, { data: lastRemoval, error: removalError }] = await Promise.all([
     admin.from('profiles').select('role, deactivated_at').eq('id', coachId).maybeSingle(),
     admin.from('coach_gym_memberships').select('coach_id', { count: 'exact', head: true }).eq('coach_id', coachId),
+    admin
+      .from('staff_activity')
+      .select('gym_id')
+      .eq('coach_id', coachId)
+      .eq('action', 'coach_removed')
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
+      .limit(1)
+      .maybeSingle(),
   ]);
+  if (removalError) {
+    Sentry.captureException(new Error(`deactivate-coach (staff record): ${removalError.message}`), { tags: { area: 'owner' } });
+    return NextResponse.json({ error: 'Could not check that coach. Please try again.' }, { status: 500 });
+  }
+  const removed = removedFromThisGym((lastRemoval?.gym_id as string | null | undefined) ?? null, gymId);
+  if (!removed.ok) return NextResponse.json({ error: removed.error }, { status: 403 });
   const facts = {
     role: (target?.role as string | null | undefined) ?? null,
     deactivatedAt: (target?.deactivated_at as string | null | undefined) ?? null,

@@ -80,24 +80,27 @@ export async function POST(request: Request) {
     if (existing.role !== 'coach') {
       return NextResponse.json({ error: ACCOUNT_NOT_ADDED }, { status: 409 });
     }
-    if (existing.deactivated_at) {
-      // A switched-off login comes back only through the owner (it was switched off because they were removed from their last gym).
-      if (!isOwner) return NextResponse.json({ error: ACCOUNT_NOT_ADDED }, { status: 409 });
-      const verdict = mayEnableLogin({ role: 'coach', deactivatedAt: existing.deactivated_at as string, gymCount: 0 });
-      if (verdict.ok) {
-        const { error: banError } = await admin.auth.admin.updateUserById(existing.id as string, { ban_duration: LOGIN_ON });
-        if (banError) {
-          Sentry.captureException(new Error(`create-coach reactivate: ${banError.message}`), { tags: { area: 'accounts' } });
-          return NextResponse.json({ error: 'We could not switch that login back on. Please try again.' }, { status: 500 });
-        }
-        await admin.from('profiles').update({ deactivated_at: null }).eq('id', existing.id);
-      }
-    }
+    // A switched-off login comes back only through the owner (it was switched off because they were removed from their last gym).
+    if (existing.deactivated_at && !isOwner) return NextResponse.json({ error: ACCOUNT_NOT_ADDED }, { status: 409 });
     const { error: membershipError } = isOwner
       ? await supabase.rpc('owner_add_coach_to_gym', { p_gym: gymId, p_coach: existing.id, p_is_admin: false })
       : await supabase.rpc('add_coach_to_gym', { p_coach_id: existing.id, p_is_admin: false });
     if (membershipError) {
       return NextResponse.json({ error: membershipError.message }, { status: 400 });
+    }
+    if (existing.deactivated_at) {
+      // Switched back on after the coach is added: they now work at this gym, so the staff record files the login coming back under it
+      // (log_staff_login_on, migration 0182), not under the gym they were last removed from. A retry after a failure here adds nothing
+      // twice (they are already at the gym) and tries the login again.
+      const verdict = mayEnableLogin({ role: 'coach', deactivatedAt: existing.deactivated_at as string, gymCount: 0 });
+      if (verdict.ok) {
+        const { error: banError } = await admin.auth.admin.updateUserById(existing.id as string, { ban_duration: LOGIN_ON });
+        if (banError) {
+          Sentry.captureException(new Error(`create-coach reactivate: ${banError.message}`), { tags: { area: 'accounts' } });
+          return NextResponse.json({ error: 'The coach was added, but we could not switch their login back on. Please try again.' }, { status: 500 });
+        }
+        await admin.from('profiles').update({ deactivated_at: null }).eq('id', existing.id);
+      }
     }
     const name = (existing.display_name as string | null)?.trim() || prettyName(email);
     return NextResponse.json({ email, existingAccount: true, name });
