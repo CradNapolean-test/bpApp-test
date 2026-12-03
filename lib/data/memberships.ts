@@ -137,7 +137,7 @@ export async function assignMembership(clientId: string, packageId: string): Pro
     p_client_id: clientId,
     p_package_id: packageId,
   });
-  return error ? fail(error, 'Could not assign that package') : ok();
+  return error ? fail(error, 'Could not assign that plan') : ok();
 }
 
 export async function getCreditPacksForGym(gymId: string): Promise<CreditPackRow[]> {

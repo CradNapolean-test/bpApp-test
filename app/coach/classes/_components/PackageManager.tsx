@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Ticket } from 'lucide-react';
+import { Plus, Ticket } from 'lucide-react';
 import { Button } from '@/app/_components/Button';
 import { DropdownMenu } from '@/app/_components/DropdownMenu';
 import { useAction } from '@/app/_components/useAction';
@@ -119,7 +119,7 @@ function EditPackageCard({
           ...(durationWeeks !== '' || pkg.duration_weeks != null ? { duration_weeks: durationWeeks ? Number(durationWeeks) : null } : {}),
           included_screens: screensToIncludedScreens(screens),
         }, gymId),
-      { success: 'Package updated', onDone: onClose }
+      { success: 'Plan updated', onDone: onClose }
     );
   }
 
@@ -213,14 +213,14 @@ function AddPackageCard({ onDone }: { onDone: () => void }) {
           ...(durationWeeks ? { duration_weeks: Number(durationWeeks) } : {}),
           included_screens: screensToIncludedScreens(screens),
         }, gymId),
-      { success: 'Package added', onDone }
+      { success: 'Plan added', onDone }
     );
   }
 
   return (
     <form onSubmit={handleCreate} className="space-y-3 rounded-[20px] border border-black/[.08] bg-card p-4 dark:border-white/10">
       <div className="space-y-1">
-        <label className="text-xs font-medium text-zinc-500">Package name</label>
+        <label className="text-xs font-medium text-zinc-500">Plan name</label>
         <input required autoFocus className={inputCls} value={name} onChange={(e) => setName(e.target.value)} />
       </div>
       <div className="space-y-1">
@@ -273,7 +273,7 @@ function AddPackageCard({ onDone }: { onDone: () => void }) {
       <ScreenAccessPicker selected={screens} onChange={setScreens} />
       <div className="flex gap-2">
         <Button type="submit" variant="primary" size="sm" disabled={saving}>
-          {saving ? 'Adding…' : 'Add package'}
+          {saving ? 'Adding…' : 'Add plan'}
         </Button>
         <Button type="button" variant="ghost" size="sm" onClick={onDone}>
           Cancel
@@ -317,11 +317,11 @@ export function PackageManager({
     }
     const ok = await confirm({
       title: `Delete “${packageName}”?`,
-      body: 'Members currently on this package keep their credits, but lose their weekly top-up.',
+      body: 'Members currently on this plan keep their credits, but lose their weekly top-up.',
       destructive: true,
     });
     if (!ok) return;
-    await runDelete(() => deletePackage(id, gymId), { success: 'Package deleted', onDone: () => setEditingId(null) });
+    await runDelete(() => deletePackage(id, gymId), { success: 'Plan deleted', onDone: () => setEditingId(null) });
   }
 
   return (
@@ -331,9 +331,9 @@ export function PackageManager({
           <button
             type="button"
             onClick={() => setAddingPackage(true)}
-            className="inline-flex h-11 shrink-0 items-center rounded-xl bg-accent px-4 text-sm font-extrabold text-accent-foreground hover:opacity-90"
+            className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-accent px-5 text-sm font-extrabold text-accent-foreground hover:opacity-90"
           >
-            + Add package
+            <Plus className="h-4 w-4" strokeWidth={2.6} /> New plan
           </button>
         </div>
       )}
@@ -343,8 +343,8 @@ export function PackageManager({
       {initialPackages.length === 0 ? (
         <EmptyState
           icon={Ticket}
-          title="No membership packages yet"
-          hint="Packages set how many class credits a member is topped up with each week."
+          title="No plans yet"
+          hint="Plans set how many class credits a member is topped up with each week."
         />
       ) : (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">

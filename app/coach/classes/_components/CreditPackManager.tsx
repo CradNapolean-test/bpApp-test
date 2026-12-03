@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Sparkles } from 'lucide-react';
+import { Plus, Sparkles } from 'lucide-react';
 import { Button } from '@/app/_components/Button';
 import { DropdownMenu } from '@/app/_components/DropdownMenu';
 import { useAction } from '@/app/_components/useAction';
@@ -190,9 +190,9 @@ export function CreditPackManager({
           <button
             type="button"
             onClick={() => setAddingPack(true)}
-            className="inline-flex h-11 shrink-0 items-center rounded-xl bg-accent px-4 text-sm font-extrabold text-accent-foreground hover:opacity-90"
+            className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-accent px-5 text-sm font-extrabold text-accent-foreground hover:opacity-90"
           >
-            + Add pack
+            <Plus className="h-4 w-4" strokeWidth={2.6} /> New pack
           </button>
         </div>
       )}
