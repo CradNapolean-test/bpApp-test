@@ -127,7 +127,7 @@ describe('narrower audiences (RO11)', () => {
     expect([own.body, gym.body, gymMessage.body].join(' ')).not.toMatch(/client/);
   });
 
-  it("a group is never narrowed, and and without a rule it still says members", () => {
+  it("a group is never narrowed, and without a rule it still says members", () => {
     expect(broadcastConfirmation({ count: 4, channel: 'message', target: 'group', groupName: 'Morning crew', filter: 'plan_ended' }).body).toMatch(/the group "Morning crew"\. /);
     expect(broadcastConfirmation({ count: 12, channel: 'message', target: 'my_clients', filter: null }).body).toMatch(/your own members\./);
     const r = broadcastReach({ target: 'group', channel: 'message', counts, groupCount: 4 });

@@ -32,12 +32,12 @@ function ScreenAccessPicker({ selected, onChange }: { selected: Set<string>; onC
 
   return (
     <div className="space-y-1">
-      <label className="text-xs font-medium text-zinc-500">Screens this tier can access</label>
+      <label className="text-xs font-medium text-zinc-500">Screens this plan can access</label>
       <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 rounded-xl border border-black/10 p-3 dark:border-white/10">
         {DISABLEABLE_SCREENS.map((screen) => (
           <label key={screen} className="flex items-center gap-2 text-sm text-black dark:text-zinc-50">
             <input type="checkbox" checked={selected.has(screen)} onChange={() => toggle(screen)} />
-            {screen}
+            {screenName(screen)}
           </label>
         ))}
       </div>
