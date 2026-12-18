@@ -24,3 +24,17 @@ export const BIRTHDAY_MESSAGE =
 export function birthdayMessage(fullName: string | null | undefined): string {
   return personaliseMessage(BIRTHDAY_MESSAGE, fullName);
 }
+
+// For the coach's class lists: "Birthday today", or "Birthday Sat" when it falls in the next 6 days of the session date. null otherwise.
+export function birthdayMarker(dob: string | null | undefined, dateIso: string): string | null {
+  if (!dob || !/^\d{4}-\d{2}-\d{2}$/.test(dateIso)) return null;
+  if (isBirthdayToday(dob, dateIso)) return 'Birthday today';
+  const base = new Date(`${dateIso}T00:00:00Z`);
+  for (let i = 1; i <= 6; i++) {
+    const d = new Date(base.getTime() + i * 86400000);
+    if (isBirthdayToday(dob, d.toISOString().slice(0, 10))) {
+      return `Birthday ${d.toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' })}`;
+    }
+  }
+  return null;
+}

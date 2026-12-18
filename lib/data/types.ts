@@ -740,6 +740,8 @@ export interface RosterEntry {
   healthNotes?: string | null;
   // The coach's injury notes on the member's journal, newest first (up to 2).
   injuryNotes?: string[];
+  // "Birthday today" / "Birthday Sat" when the member's birthday is on the session day or in the 6 days after; null otherwise.
+  birthday?: string | null;
   // Credit balance now; null when it can't be read.
   credits?: number | null;
   // A plan hold covers this date.

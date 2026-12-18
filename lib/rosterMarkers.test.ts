@@ -20,4 +20,9 @@ describe('rosterMarkerChips (CS4)', () => {
     expect(labels({ credits: 1 }, 2)).toEqual(['1 credit left']);
     expect(labels({ credits: null })).toEqual([]);
   });
+
+  it('shows a birthday chip', () => {
+    expect(labels({ birthday: 'Birthday today' })).toEqual(['🎂 Birthday today']);
+    expect(labels({ birthday: 'Birthday Sat' })).toEqual(['🎂 Birthday Sat']);
+  });
 });

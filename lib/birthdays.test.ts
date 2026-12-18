@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { birthdayMessage, isBirthdayToday } from './birthdays';
+import { birthdayMarker, birthdayMessage, isBirthdayToday } from './birthdays';
 
 describe('isBirthdayToday', () => {
   it('matches month and day regardless of year', () => {
@@ -21,5 +21,18 @@ describe('birthdayMessage', () => {
   it('uses the first name', () => {
     expect(birthdayMessage('Sam Smith')).toContain('Happy birthday Sam!');
     expect(birthdayMessage(null)).toContain('Happy birthday there!');
+  });
+});
+
+describe('birthdayMarker', () => {
+  it('says today, a weekday in the next 6 days, or nothing', () => {
+    expect(birthdayMarker('1990-12-18', '2026-12-18')).toBe('Birthday today');
+    expect(birthdayMarker('1990-12-20', '2026-12-18')).toBe('Birthday Sun');
+    expect(birthdayMarker('1990-12-25', '2026-12-18')).toBeNull();
+    expect(birthdayMarker('1990-12-17', '2026-12-18')).toBeNull();
+    expect(birthdayMarker(null, '2026-12-18')).toBeNull();
+  });
+  it('handles the year end', () => {
+    expect(birthdayMarker('1990-01-02', '2026-12-30')).toBe('Birthday Sat');
   });
 });
